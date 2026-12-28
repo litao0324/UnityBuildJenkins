@@ -197,7 +197,6 @@ node(${quote(spec.agent)}) {
         return
     }
 
-    assert !job.isInQueue() && !job.builds.any { it.isBuilding() } && job.lastSuccessfulBuild
     Map seeds = binding.hasVariable('librarySeeds') ? binding.librarySeeds : [:]
     Map runOptions = binding.hasVariable('testOptions') ? (binding.testOptions[id] ?: [:]) : [:]
     assert (runOptions.keySet() - ['revision', 'nasFailure']).isEmpty()
@@ -220,6 +219,7 @@ unityCompatibility(job: '${id}', test: true${options})
         println '  配置一致，跳过保存'
         return
     }
+    assert !job.isInQueue() && !job.builds.any { it.isBuilding() } && job.lastSuccessfulBuild
     def change = new BulkChange(job)
     try {
         if (!sameParameters) {

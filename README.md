@@ -1,16 +1,21 @@
-# Unity 移动端构建试点
+# Jenkins Unity 移动端构建
 
-这个 Git 仓库维护 Jenkins 共享库和 HexaSort 的 Android、iOS 试点。构建流程检出源码，调用项目声明的 Unity 版本与平台工具，最后把安装包、已生成的符号文件、清单和日志归档到 Jenkins。
+这个仓库维护 Jenkins 的 `unity-ci` 共享库、各项目的构建配置和接入脚本。`Jenkinsfile.unity` 是现有 **Unity Build** 试点在 Jenkins 中登记的脚本路径。兼容作业的实施和验收见 [构建计划](docs/jenkins-build-plan.md) 和 [隔离验收手册](docs/compatibility-acceptance.md)。
 
 | 文件 | 用途 |
 | --- | --- |
 | [Jenkinsfile.unity](Jenkinsfile.unity) | Unity Build 统一入口和共享库版本 |
 | [projects/catalog.yml](projects/catalog.yml) | 工程、平台和对应配置路径，由表单和构建共用 |
 | [jenkins/sync-parameters.groovy](jenkins/sync-parameters.groovy) | 根据 Git 配置同步 Jenkins 参数和界面联动 |
-| [Jenkinsfile](Jenkinsfile) | HexaSort Android 入口，固定共享库版本 |
-| [Jenkinsfile.ios](Jenkinsfile.ios) | HexaSort iOS 入口，固定共享库版本 |
+| [hexasort-android.Jenkinsfile](pipelines/pilot/hexasort-android.Jenkinsfile) | HexaSort Android 入口，固定共享库版本 |
+| [hexasort-ios.Jenkinsfile](pipelines/pilot/hexasort-ios.Jenkinsfile) | HexaSort iOS 入口，固定共享库版本 |
 | [projects/HexaSort/android.yml](projects/HexaSort/android.yml) | 游戏仓库、Unity 入口、Gradle 任务、包标识和构建 profile |
 | [projects/HexaSort/ios.yml](projects/HexaSort/ios.yml) | iOS 导出入口、Xcode 工作区、包标识和构建 profile |
+| [arrowout-ios.Jenkinsfile](pipelines/pilot/arrowout-ios.Jenkinsfile) | ArrowOut iOS 旧试点入口 |
+| [pipelines/compatibility/](pipelines/compatibility/) | 三条 `_Test` 入口，分别固定版本 |
+| [resources/unityci/compatibility/](resources/unityci/compatibility/) | 兼容作业配置和三层参数定义 |
+| [jenkins/compatibility/sync-jobs.groovy](jenkins/compatibility/sync-jobs.groovy) | 预览、创建、初始化和同步独立测试作业 |
+| [vars/unityCompatibility.groovy](vars/unityCompatibility.groovy) | 按正式作业阶段编排的兼容入口 |
 | [vars/unityBuild.groovy](vars/unityBuild.groovy) | 通用 Jenkins 编排、参数校验、检出和归档 |
 | [resources/unityci/android_build.py](resources/unityci/android_build.py) | Mac 节点上的 Unity、Gradle 和产物验收 |
 | [resources/unityci/ios_build.py](resources/unityci/ios_build.py) | Mac 节点上的 Unity、CocoaPods、Xcode 和 IPA 验收 |

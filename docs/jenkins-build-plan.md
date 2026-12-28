@@ -2,7 +2,7 @@
 
 ## 目标与首批范围
 
-在原 Jenkins 作业上完成无感替换。构建人员继续通过原作业和链接发起构建，沿用当前参数、默认值、分支下拉和触发方式。保留作业权限、并发设置、构建编号和历史。首批按 **ArrowOut Android（`ArrowOut`）→ ArrowOut iOS（`ArrowOut_iOS`）→ HexaSort Android（`HexaSort`）** 的顺序推进。当前状态为计划，等待开始实施。
+在原 Jenkins 作业上完成无感替换。构建人员继续通过原作业和链接发起构建，沿用当前参数、默认值、分支下拉和触发方式。保留作业权限、并发设置、构建编号和历史。首批按 **ArrowOut Android（`ArrowOut`）→ ArrowOut iOS（`ArrowOut_iOS`）→ HexaSort Android（`HexaSort`）** 的顺序推进。当前执行范围是切换前隔离验收。验收使用三个独立的 `_Test` 作业。见[验收手册](compatibility-acceptance.md)。
 
 ## 共享库与项目接入
 
@@ -23,7 +23,7 @@
 ### 新作业创建与首次分支下拉
 
 1. **提交配置并预览。** 在仓库登记新作业，使用有配置权限的 Jenkins 管理入口运行同步脚本。脚本先解析三层配置，校验参数名、类型、选项、默认值、显示顺序及源码仓库匹配，并输出拟创建的作业和表单。预览无误后显式执行创建。
-2. **创建时写入表单。** 同步脚本复用现有 [参数同步脚本](jenkins/sync-parameters.groovy) 写入 `ParametersDefinitionProperty` 的方式，在作业配置中一次生成全部参数。`Build with Parameters` 由作业配置提供。重复同步相同配置时跳过保存，正式构建也由这份作业配置读取参数。
+2. **创建时写入表单。** 同步脚本复用现有 [参数同步脚本](../jenkins/compatibility/sync-jobs.groovy) 写入 `ParametersDefinitionProperty` 的方式，在作业配置中一次生成全部参数。`Build with Parameters` 由作业配置提供。重复同步相同配置时跳过保存，正式构建也由这份作业配置读取参数。
 3. **在交付前初始化源码 SCM。** Git Parameter 通过 Jenkins 已知的 SCM 查询远端分支，`useRepository` 负责匹配游戏仓库 URL。全新的内联作业尚无 SCM 记录，初始化前分支下拉可能只显示默认分支。创建时先限制作业只供运维访问，暂缓启用正式触发器。由同一个新作业运行一次仅检出的临时 Pipeline，使用游戏仓库及其凭据检出默认分支到临时目录，并设置 `poll: false`、`changelog: false`。这次运行用于登记 SCM，会占用一个新作业的构建编号。 [Git Parameter 文档](https://plugins.jenkins.io/git-parameter/#use-repository)
 4. **核对后交付。** 初始化成功后，安装固定版本的正式入口，核对分支下拉能查到游戏仓库的默认分支和至少一个其他分支（仓库存在时），核对参数表单与 `buildWithParameters` 的参数名，再开放业务访问并启用正式触发器。初始化或分支查询失败时，保持作业仅供运维访问，修复后从失败步骤继续。再次同步已交付作业时跳过初始化构建。
 

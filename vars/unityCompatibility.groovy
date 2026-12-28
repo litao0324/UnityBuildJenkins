@@ -69,6 +69,14 @@ def call(Map entry) {
             stage('Notification') {
                 compatibilityDelivery.notify(spec, build)
             }
+            if (test) {
+                writeJSON(file: "${build.output}/build-manifest.json", pretty: 2, json: [
+                    project: spec.project, platform: spec.platform, branch: build.branch, commit: build.commit,
+                    unity: spec.unity.version, versionName: build.version, versionCode: build.code,
+                    environment: build.environment, network: build.network, appStore: build.appStore,
+                    nasVerified: build.nasVerified, buildId: env.BUILD_ID
+                ])
+            }
         } finally {
             if (test) {
                 archiveArtifacts(artifacts: "${build.output}/*.log,${build.output}/*.json,${build.output}/packages/*", allowEmptyArchive: true)
@@ -119,10 +127,14 @@ private void buildAndroid(Map spec, Map build) {
     }
     stage('Get VersionName') {
         dir(spec.project) {
-            build.version = sh(script: '''grep versionName proj.android/launcher/build.gradle | awk -F"['\"]" '{print $2}' ''',
-                returnStdout: true).trim().tokenize().first()
-            build.code = sh(script: '''grep versionCode proj.android/launcher/build.gradle | awk '{print $2}' ''',
-                returnStdout: true).trim().readLines().first()
+            List lines = readFile('proj.android/launcher/build.gradle').readLines()*.trim()
+            String version = lines.find { it.startsWith('versionName ') }
+            String code = lines.find { it.startsWith('versionCode ') }
+            if (!version || !code) {
+                error('Gradle 导出缺少 versionName 或 versionCode')
+            }
+            build.version = version.substring('versionName '.length()).trim().replaceAll(/['"]/, '').tokenize().first()
+            build.code = code.substring('versionCode '.length()).trim().tokenize().first()
         }
         echo "Version Name: ${build.version}, Version Code: ${build.code}"
     }
