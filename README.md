@@ -33,7 +33,7 @@ Unity Build 使用 main 分支上的 Jenkinsfile.unity。仓库、默认分支�
 | 工程私有 | REMOTE_BRANCH_NAME、Android 的 DESCRIBE、iOS 的 BUILD_APPSTORE |
 
 1. 先选工程，再选平台和 PROFILE。表单根据工程配置更新可选项、默认分支和版本提示。
-2. REMOTE_BRANCH_NAME 留空使用输入框提示的默认分支。REF 可手动填分支、完整 Git tag ref 或提交 SHA，优先于 REMOTE_BRANCH_NAME。
+2. 在 REMOTE_BRANCH_NAME 的搜索框输入关键词，再从下拉选择分支。切换工程或平台时会刷新该仓库的分支并选中工程默认值。REF 可手动填分支、完整 Git tag ref 或提交 SHA，优先于下拉。远端分支列表暂不可用时，表单会提示，仍可填写 REF。
 3. 需要自定义版本和环境时，勾选 IS_CUSTOM_VERSION。版本留空使用项目配置的覆盖默认值。sandbox 自动开启覆盖，并固定使用 Sandbox。iOS 构建号留空时沿用源码。
 4. Android 的 DESCRIBE 随 manifest.json 归档。iOS 通过 BUILD_APPSTORE 选择是否在 Ad Hoc 之外额外导出 App Store IPA。app-store 预设直接导出 App Store IPA。两种 IPA 均归档到 Jenkins。
 5. 点 Build 开始打包。统一任务串行执行，构建标题显示工程、平台和 PROFILE。
@@ -54,7 +54,7 @@ new GroovyShell(loader, binding).evaluate(
 )
 ```
 
-同步会写入 Unity Build 的参数属性，刷新构建页即可看到结果。表单脚本运行在 Groovy 沙盒中，页面计算只使用同步时生成的选项和默认值。
+同步会写入 Unity Build 的参数属性，刷新构建页即可看到结果。表单选项由同步时生成的沙盒脚本计算。分支查询脚本由管理员按内容批准，使用工程已有的 Git 凭据，只查询登记仓库的远端分支。分支列表按仓库缓存一分钟，刷新表单或切换工程、平台可重新读取。
 
 ## Android 试点
 

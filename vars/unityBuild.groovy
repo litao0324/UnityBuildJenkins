@@ -190,7 +190,7 @@ private String checkoutRef(String value) {
     if (!ref.startsWith('refs/')) {
         ref = "refs/heads/${ref}"
     }
-    if (!(ref ==~ /refs\/(heads|tags)\/[a-zA-Z0-9._\/-]+/)) {
+    if (!(ref.startsWith('refs/heads/') || ref.startsWith('refs/tags/'))) {
         error("无效的 Git ref：${value}")
     }
     withEnv(["UNITY_CI_REF=${ref}"]) {

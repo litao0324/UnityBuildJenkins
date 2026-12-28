@@ -9,6 +9,8 @@ import org.biouno.unochoice.DynamicReferenceParameter
 import org.biouno.unochoice.model.GroovyScript
 import org.jenkinsci.plugins.pipeline.modeldefinition.actions.DeclarativeJobPropertyTrackerAction
 import org.jenkinsci.plugins.scriptsecurity.sandbox.groovy.SecureGroovyScript
+import org.jenkinsci.plugins.scriptsecurity.scripts.ScriptApproval
+import org.jenkinsci.plugins.scriptsecurity.scripts.languages.GroovyLanguage
 import org.jenkinsci.plugins.workflow.job.WorkflowJob
 import org.yaml.snakeyaml.LoaderOptions
 import org.yaml.snakeyaml.Yaml
@@ -41,7 +43,7 @@ String inactive = '<span>当前工程、平台或 PROFILE 不适用</span><input
 
 Map platforms = [:]
 Map profiles = [:]
-Map branches = [:]
+Map sourceRepositories = [:]
 Map versions = [:]
 Map buildNumbers = [:]
 Map appEnvironments = [:]
@@ -61,7 +63,8 @@ catalog.each { String project, Map targets ->
         Map form = target.form ?: [:]
         List environments = form.environments ?: ['Sandbox', 'Prod']
         profiles[key] = target.profiles.keySet().toList()
-        branches[key] = textInput(config.source.ref.replaceFirst('^refs/heads/', ''))
+        assert config.source.url && config.source.ref.startsWith('refs/heads/')
+        sourceRepositories[key] = config.source.subMap(['url', 'credentialsId', 'ref'])
         versions[key] = textInput(form.versionName ?: '沿用源码')
         buildNumbers[key] = textInput(form.versionCode ?: '沿用源码构建号')
 
@@ -85,7 +88,7 @@ String defaultPlatform = platforms[defaultProject].first()
 String defaultTarget = defaultProject + '/' + defaultPlatform
 String defaultPreset = defaultTarget + '/source'
 
-// Embed only form options in the sandboxed scripts. The page never reads controller files.
+// Embed form options in the sandboxed scripts. The branch lookup has its own limited catalog.
 def sandboxed = { String source -> new SecureGroovyScript(source, true, []) }
 def lookup = { Map data, String index, Object fallback, Object unmatched = fallback ->
     new GroovyScript(
@@ -107,6 +110,16 @@ def field = { String name, String description, Map options, String fallback ->
 }
 String shared = '工程共享参数 · '
 String privateField = '工程私有参数 · '
+String branchScript = new File(root, 'jenkins/remote-branches.groovy').getText('UTF-8')
+    .replace('/* SOURCES */ [:]', sourceRepositories.inspect())
+def approvals = ScriptApproval.get()
+def groovy = GroovyLanguage.get()
+if (!approvals.isScriptApproved(branchScript, groovy)) {
+    approvals.preapprove(branchScript, groovy)
+    approvals.save()
+}
+def branchChoices = new GroovyScript(new SecureGroovyScript(branchScript, false, []),
+    sandboxed("return ['': '分支列表暂不可用，可填写 REF']"))
 
 def sharedParameters = [
     new ChoiceParameterDefinition('PROJECT', catalog.keySet() as String[], shared + '要打包的 Unity 工程。'),
@@ -124,7 +137,8 @@ def sharedParameters = [
         lookup(networkEnvironments, projectPlatformProfile, networkEnvironments[defaultPreset]), presetInputs)
 ]
 def privateParameters = [
-    field('REMOTE_BRANCH_NAME', privateField + '源码分支。留空使用输入框提示的工程默认分支。', branches, branches[defaultTarget]),
+    new CascadeChoiceParameter('REMOTE_BRANCH_NAME', privateField + '搜索并选择远端源码分支。切换工程或平台时恢复默认分支。',
+        'unity-ci-REMOTE_BRANCH_NAME', branchChoices, 'PT_SINGLE_SELECT', targetInputs, true, 1),
     field('DESCRIBE', privateField + 'Android 构建备注。', descriptions, descriptions[defaultTarget] ?: inactive),
     choices('BUILD_APPSTORE', privateField + 'iOS Ad Hoc 构建可额外归档 App Store IPA。',
         lookup(storeOptions, projectPlatformProfile, ['': '当前设置不适用']), presetInputs)
