@@ -1,0 +1,5 @@
+HexaSort:
+  android: projects/HexaSort/android.yml
+  ios: projects/HexaSort/ios.yml
+ArrowOut:
+  ios: projects/ArrowOut/ios.yml

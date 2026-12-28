@@ -20,6 +20,7 @@ android:
     aab: launcher/build/outputs/bundle/release/*.aab
   symbolsPath: unityLibrary/symbols
   form:
+    buildDescription: true
     versionName: "1.0.0"
     versionCode: "1000"
     environments: [Sandbox, Prod]

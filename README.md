@@ -4,12 +4,14 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| [Jenkinsfile.unity](Jenkinsfile.unity) | Unity Build 统一入口和已接入的工程平台 |
+| [Jenkinsfile.unity](Jenkinsfile.unity) | Unity Build 统一入口和共享库版本 |
+| [projects/catalog.yml](projects/catalog.yml) | 工程、平台和对应配置路径，由表单和构建共用 |
+| [jenkins/sync-parameters.groovy](jenkins/sync-parameters.groovy) | 根据 Git 配置同步 Jenkins 参数和界面联动 |
 | [Jenkinsfile](Jenkinsfile) | HexaSort Android 入口，固定共享库版本 |
 | [Jenkinsfile.ios](Jenkinsfile.ios) | HexaSort iOS 入口，固定共享库版本 |
 | [projects/HexaSort/android.yml](projects/HexaSort/android.yml) | 游戏仓库、Unity 入口、Gradle 任务、包标识和构建 profile |
 | [projects/HexaSort/ios.yml](projects/HexaSort/ios.yml) | iOS 导出入口、Xcode 工作区、包标识和构建 profile |
-| [vars/unityBuild.groovy](vars/unityBuild.groovy) | 通用 Jenkins 编排、参数、检出和归档 |
+| [vars/unityBuild.groovy](vars/unityBuild.groovy) | 通用 Jenkins 编排、参数校验、检出和归档 |
 | [resources/unityci/android_build.py](resources/unityci/android_build.py) | Mac 节点上的 Unity、Gradle 和产物验收 |
 | [resources/unityci/ios_build.py](resources/unityci/ios_build.py) | Mac 节点上的 Unity、CocoaPods、Xcode 和 IPA 验收 |
 
@@ -23,13 +25,36 @@ Unity Build 使用 main 分支上的 Jenkinsfile.unity。仓库、默认分支�
 | HexaSort | ios | source、sandbox、app-store |
 | ArrowOut | ios | source、sandbox、app-store |
 
-1. 在 Jenkins 点 Build with Parameters，在同一页选择 PROJECT、PLATFORM 和 PROFILE。
-2. REMOTE_BRANCH_NAME 留空使用项目默认分支。REF 可手动填分支、标签或提交 SHA，优先于 REMOTE_BRANCH_NAME。
+在 Jenkins 点 **Build with Parameters**。共享字段会按工程、平台和 PROFILE 刷新可用选项。表单下方展示工程私有字段。
+
+| 分类 | 字段 |
+| --- | --- |
+| 工程共享 | PROJECT、PLATFORM、PROFILE、REF、IS_CUSTOM_VERSION、VERSION_NAME、VERSION_CODE、ENV_NAME、NET_ENV_NAME |
+| 工程私有 | REMOTE_BRANCH_NAME、Android 的 DESCRIBE、iOS 的 BUILD_APPSTORE |
+
+1. 先选工程，再选平台和 PROFILE。表单根据工程配置更新可选项、默认分支和版本提示。
+2. REMOTE_BRANCH_NAME 留空使用输入框提示的默认分支。REF 可手动填分支、完整 Git tag ref 或提交 SHA，优先于 REMOTE_BRANCH_NAME。
 3. 需要自定义版本和环境时，勾选 IS_CUSTOM_VERSION。版本留空使用项目配置的覆盖默认值。sandbox 自动开启覆盖，并固定使用 Sandbox。iOS 构建号留空时沿用源码。
-4. DESCRIBE 仅在 Android 生效，备注随 manifest.json 归档。BUILD_APPSTORE 仅在 iOS 生效，默认开启，Ad Hoc 预设会同时导出 App Store IPA。选择 app-store 预设则只导出 App Store IPA。两种 IPA 仅在 Jenkins 归档。
+4. Android 的 DESCRIBE 随 manifest.json 归档。iOS 通过 BUILD_APPSTORE 选择是否在 Ad Hoc 之外额外导出 App Store IPA。app-store 预设直接导出 App Store IPA。两种 IPA 均归档到 Jenkins。
 5. 点 Build 开始打包。统一任务串行执行，构建标题显示工程、平台和 PROFILE。
 
-任务在检出游戏源码前核对选择。新增工程或平台时，在 Jenkinsfile.unity 登记项目配置路径，并参考同平台配置填写源码、表单默认值和可用预设。
+任务在检出游戏源码前核对选择。自动化调用可向 `buildWithParameters` 提交相同的参数名，并明确传入 PROJECT、PLATFORM 和 PROFILE。
+
+### 从 Git 同步参数
+
+新增工程或平台时，在 [projects/catalog.yml](projects/catalog.yml) 登记配置路径，并参考同平台配置填写源码、表单默认值和可用预设。Android 配置用 `form.buildDescription` 启用备注。iOS 配置用 `form.buildAppStore` 启用 App Store 额外导出开关并指定默认值。
+
+控制器使用 Active Choices 插件。Jenkins 2.492.1 上验证的是 2.8.3。修改参数脚本、目录或项目表单配置后，管理员在任务空闲时从 Jenkins Script Console 执行下面的同步命令。使用与 Unity Build 的 SCM 分支相同的受信任 Git 提交。
+
+```groovy
+def binding = new Binding([repoRoot: '/Users/mavl/Documents/JenkinsBuild', out: out])
+def loader = jenkins.model.Jenkins.get().pluginManager.uberClassLoader
+new GroovyShell(loader, binding).evaluate(
+    new File(binding.repoRoot, 'jenkins/sync-parameters.groovy')
+)
+```
+
+同步会写入 Unity Build 的参数属性，刷新构建页即可看到结果。表单脚本运行在 Groovy 沙盒中，页面计算只使用同步时生成的选项和默认值。
 
 ## Android 试点
 
@@ -57,4 +82,4 @@ ArrowOut iOS 的默认分支为 ox150，由 [项目配置](projects/ArrowOut/ios
 
 ## 接入第二个 Android 项目
 
-复制同平台的项目配置，填写源码仓库、Unity 相对路径、导出方法、Gradle 任务、包标识和产物匹配规则。新项目可省略 android.librarySeed。在 Jenkinsfile.unity 登记配置路径即可接入。若另一个项目的 Unity 接口不同，先在该项目中提供兼容入口。
+复制同平台的项目配置，填写源码仓库、Unity 相对路径、导出方法、Gradle 任务、包标识和产物匹配规则。新项目可省略 android.librarySeed。在 projects/catalog.yml 登记配置路径并同步 Jenkins 参数。若另一个项目的 Unity 接口不同，先在该项目中提供兼容入口。

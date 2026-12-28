@@ -1,14 +1,3 @@
-@Library('unity-ci@v0.4.1') _
+@Library('unity-ci@v0.5.0') _
 
-unityBuild(
-    agentLabel: 'built-in',
-    targets: [
-        HexaSort: [
-            android: 'projects/HexaSort/android.yml',
-            ios: 'projects/HexaSort/ios.yml'
-        ],
-        ArrowOut: [
-            ios: 'projects/ArrowOut/ios.yml'
-        ]
-    ]
-)
+unityBuild(agentLabel: 'built-in')
