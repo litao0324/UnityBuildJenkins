@@ -1,0 +1,45 @@
+shared:
+  IS_CUSTOM_VERSION:
+    type: boolean
+    default: false
+    description: 自定义版本号及生产环境
+  VERSION_NAME:
+    type: string
+    default: '1.0.0'
+    trim: true
+    description: 版本号
+  ENV_NAME:
+    type: choice
+    choices: [Sandbox, Prod]
+    description: 生产环境
+  NET_ENV_NAME:
+    type: choice
+    choices: [Sandbox, Prod]
+    description: 后台生产环境（如果前端生产环境为正式环境，此选项选了测试环境也自动改为正式环境）
+  REMOTE_BRANCH_NAME:
+    type: git
+    gitType: PT_BRANCH
+    description: 远程仓库分支名
+    branch: ''
+    branchFilter: '.*'
+    tagFilter: '*'
+    sort: NONE
+    selected: NONE
+    quickFilter: false
+    listSize: '5'
+    required: false
+android:
+  VERSION_CODE:
+    type: string
+    default: '1000'
+    trim: true
+    description: Build号
+  DESCRIBE:
+    type: text
+    trim: false
+    description: 发往企微群的附带描述信息，不要带标点符号
+ios:
+  BUILD_APPSTORE:
+    type: boolean
+    default: true
+    description: 是否构建app store包（若为true，则会自动上传，若为false，则只会构建adhoc包）

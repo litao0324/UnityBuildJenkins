@@ -1,0 +1,99 @@
+void file(Map spec, Map build, String path) {
+    List arguments = [path, spec.project, build.branch, build.environment,
+        spec.platform == 'ios' ? 'iOS' : 'Android', build.version, build.code]
+    if (build.test) {
+        record(build, 'FileTool', arguments)
+        String packageName = path.tokenize('/').last()
+        withEnv(["COMPAT_PACKAGE=${path}", "COMPAT_COPY=${build.outputPath}/packages/${packageName}"]) {
+            sh 'mkdir -p "$(dirname "$COMPAT_COPY")" && cp "$COMPAT_PACKAGE" "$COMPAT_COPY"'
+        }
+        return
+    }
+    withEnv(packageEnv(spec, build, path)) {
+        sh '''"${FileTool:-$HOME/.jenkins/tools/FileTool.sh}" "$COMPAT_PACKAGE" "$PROJECT_NAME" \
+            "$BRANCH_NAME" "$ENV_NAME" "$PLATFORM_NAME" "$VERSION_NAME" "$VERSION_CODE"'''
+    }
+}
+
+void testFlight(Map spec, Map build, String path) {
+    if (build.test) {
+        record(build, 'TestFlight', [path, spec.ios.appId, spec.ios.bundleId, build.version, build.code])
+        withEnv(["COMPAT_PACKAGE=${path}", "COMPAT_COPY=${build.outputPath}/packages/AppStore-ArrowCrush.ipa"]) {
+            sh 'mkdir -p "$(dirname "$COMPAT_COPY")" && cp "$COMPAT_PACKAGE" "$COMPAT_COPY"'
+        }
+        return
+    }
+    withEnv(packageEnv(spec, build, path) + ["APP_ID=${spec.ios.appId}", "BUNDLE_ID=${spec.ios.bundleId}"]) {
+        sh '''"$HOME/.jenkins/tools/UploadAppStoreTool.sh" "$COMPAT_PACKAGE" "$APP_ID" "$BUNDLE_ID" \
+            "$VERSION_NAME" "$VERSION_CODE"'''
+    }
+}
+
+void firebase(Map spec, Map build) {
+    String configFile = build.test ? "${build.output}/firebase-symbols.json" : "${env.HOME}/Desktop/AutoUploadSymbol/config.json"
+    Map config = build.test ? [fixture: [ProduceName: spec.project, SymbolPath: '']] :
+        readJSON(file: configFile, returnPojo: true)
+    def item = config.find { key, value -> value.ProduceName == spec.project }
+    if (!item) {
+        error('未找到匹配项')
+    }
+    item.value.SymbolPath = "${build.projectPath}/proj.android/unityLibrary/symbols".toString()
+    writeJSON(file: configFile, json: config)
+}
+
+String nas(Map spec, Map build, String apk) {
+    if (build.test) {
+        record(build, 'NAS', [apk, spec.project, build.branch, build.environment, 'Android', build.version, build.code, env.BUILD_ID])
+        if (build.nasFailure) {
+            sh(script: 'exit 23', label: '模拟 NAS 客户端失败')
+        }
+        String url = 'https://nas.example.invalid/compatibility-test'
+        String result = "${build.output}/nas-upload-result.json"
+        writeJSON(file: result, json: [status: 'completed', shareUrl: url, artifact: apk, simulated: true])
+        archiveArtifacts(artifacts: result, fingerprint: true)
+        return url
+    }
+    String url
+    withEnv(packageEnv(spec, build, apk) + [
+        "NAS_UPLOAD_URL=${spec.android.nasUrl}", "NAS_UPLOAD_TOKEN_FILE=${spec.android.nasTokenFile}",
+        "COMPAT_NAS_SCRIPT=${spec.android.nasScript}"
+    ]) {
+        url = sh(script: '/usr/bin/python3 "$COMPAT_NAS_SCRIPT" --file "$COMPAT_PACKAGE"', returnStdout: true).trim()
+    }
+    archiveArtifacts(artifacts: 'nas-upload-result.json', fingerprint: true)
+    return url
+}
+
+void notify(Map spec, Map build) {
+    String platform = spec.platform == 'ios' ? 'iOS' : 'Android'
+    String bundleId = spec.ios?.bundleId ?: ''
+    String route = "${spec.project}@${build.branch}@${build.environment}@${platform}@${build.version}@${build.code}@${build.packageName}@@${bundleId}@${build.changes}"
+    if (build.test) {
+        record(build, 'Notification', [route, spec.android?.nas == true ? 'link_labels=1' : ''])
+        return
+    }
+    writeFile(file: 'notification-route.txt', text: route, encoding: 'UTF-8')
+    withEnv(["COMPAT_INFORM=${spec.notifyUrl}", "COMPAT_NAS_LABELS=${spec.android?.nas == true}"]) {
+        sh '''set -eu
+            if [ "$COMPAT_NAS_LABELS" = true ]; then
+                set -- --fail --show-error --silent --connect-timeout 10 --max-time 120 --data-urlencode 'link_labels=1'
+            else
+                set --
+            fi
+            curl "$@" --get --data-urlencode 'route@notification-route.txt' "$COMPAT_INFORM"
+        '''
+    }
+}
+
+private List packageEnv(Map spec, Map build, String path) {
+    return ["COMPAT_PACKAGE=${path}", "PROJECT_NAME=${spec.project}", "BRANCH_NAME=${build.branch}",
+        "ENV_NAME=${build.environment}", "PLATFORM_NAME=${spec.platform == 'ios' ? 'iOS' : 'Android'}",
+        "VERSION_NAME=${build.version}", "VERSION_CODE=${build.code}"]
+}
+
+private void record(Map build, String tool, List arguments) {
+    String journal = "${build.output}/delivery-calls.json"
+    List calls = fileExists(journal) ? readJSON(file: journal, returnPojo: true) : []
+    calls.add([tool: tool, arguments: arguments])
+    writeJSON(file: journal, json: calls, pretty: 2)
+}
