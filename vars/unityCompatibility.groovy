@@ -13,7 +13,7 @@ def call(Map entry) {
     if (spec.platform == 'ios') {
         Map defaults = readYaml(text: libraryResource('unityci/compatibility/ios.yml'))
         spec.unity = defaults.unity + (spec.unity ?: [:])
-        spec.ios = defaults.subMap(['exportPath', 'infoPlist', 'pod', 'buildScript']) + spec.ios
+        spec.ios = defaults.findAll { key, value -> !(key in ['unity', 'parameterOrder']) } + spec.ios
     }
 
     Map build = [
@@ -204,6 +204,9 @@ private void buildIos(Map spec, Map build) {
         dir(exportPath) {
             withEnv(["COMPAT_POD=${spec.ios.pod}", 'LANG=en_US.UTF-8']) {
                 sh '"$COMPAT_POD" install'
+            }
+            if (build.test) {
+                compatibilityIos.disableTestSymbolUploads(spec.ios, build.outputPath)
             }
         }
     }

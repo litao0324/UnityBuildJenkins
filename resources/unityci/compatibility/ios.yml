@@ -6,3 +6,9 @@ infoPlist: Info.plist
 pod: /usr/local/bin/pod
 buildScript: AutoBuild.sh
 parameterOrder: [IS_CUSTOM_VERSION, VERSION_NAME, ENV_NAME, NET_ENV_NAME, REMOTE_BRANCH_NAME, BUILD_APPSTORE]
+xcodeProject: Unity-iPhone.xcodeproj
+ruby: /opt/homebrew/opt/ruby@3.1/bin/ruby
+testDisabledSymbolPhases:
+  - Crashlytics Run Script
+  - Unity Process symbols for UnityFramework
+  - Unity Process symbols for Unity-iPhone

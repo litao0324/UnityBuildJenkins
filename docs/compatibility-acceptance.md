@@ -5,6 +5,7 @@
 | [ArrowOut #622](http://10.10.2.182:8080/job/ArrowOut/622/) | [ArrowOut_Test](http://10.10.2.182:8080/job/ArrowOut_Test/) | [arrowout-android.yml](../resources/unityci/compatibility/jobs/arrowout-android.yml) |
 | [ArrowOut_iOS #141](http://10.10.2.182:8080/job/ArrowOut_iOS/141/) | [ArrowOut_iOS_Test](http://10.10.2.182:8080/job/ArrowOut_iOS_Test/) | [arrowout-ios.yml](../resources/unityci/compatibility/jobs/arrowout-ios.yml) |
 | [HexaSort #2806](http://10.10.2.182:8080/job/HexaSort/2806/) | [HexaSort_Test](http://10.10.2.182:8080/job/HexaSort_Test/) | [hexasort-android.yml](../resources/unityci/compatibility/jobs/hexasort-android.yml) |
+| [HexaSort_iOS #1735](http://10.10.2.182:8080/job/HexaSort_iOS/1735/) | [HexaSort_iOS_Test](http://10.10.2.182:8080/job/HexaSort_iOS_Test/) | [hexasort-ios.yml](../resources/unityci/compatibility/jobs/hexasort-ios.yml) |
 
 正式配置、内联脚本和经签名校验的基线产物备份位于 `.cache/jenkins-job-backups/compatibility-2026-12-28/`，目录权限为 700，文件权限为 600。ArrowOut iOS 最近一次成功构建使用 `origin/ox150`，正式表单默认值是 `origin/CI_MASTER`。对照构建时应记录实际分支和提交。
 
@@ -21,7 +22,7 @@
 
 ## 新项目配置清单
 
-复制最接近的同平台作业配置，并登记作业名、工程目录、平台、节点、游戏仓库、凭据 ID 与默认分支。核对 Unity 编辑器版本及导出方法、Gradle 工具名或 CocoaPods 和 Xcode 签名设置。用首个成功导出确认产物路径、包标识和命名格式，再登记分发工具与通知地址、参数顺序和必要的覆盖项。iOS 兼容编排目前使用 ArrowOut 的 `AutoBuild.sh`、`proj.ios` 和 `ArrowCrush.ipa` 命名，新项目应核对这些接口后再接入。
+复制最接近的同平台作业配置，并登记作业名、工程目录、平台、节点、游戏仓库、凭据 ID 与默认分支。核对 Unity 编辑器版本及导出方法、Gradle 工具名或 CocoaPods 和 Xcode 签名设置。用首个成功导出确认产物路径、包标识和命名格式，再登记分发工具与通知地址、参数顺序和必要的覆盖项。iOS 项目的通用默认值在 [ios.yml](../resources/unityci/compatibility/ios.yml)。新项目在自己的作业配置中声明打包阶段、工作区输出重定位规则、IPA 名称及上传工具。
 
 ## 新建或同步临时作业
 
@@ -33,8 +34,8 @@ def cfg = new Binding([
     repoRoot: root,
     out: out,
     mode: 'preview',
-    targets: ['arrowout-android', 'arrowout-ios', 'hexasort-android'],
-    libraryVersion: 'v0.6.0-test.4'
+    targets: ['arrowout-ios', 'hexasort-ios'],
+    libraryVersion: 'v0.6.0-test.6'
 ])
 def loader = jenkins.model.Jenkins.get().pluginManager.uberClassLoader
 new GroovyShell(loader, cfg).evaluate(
@@ -52,7 +53,7 @@ new GroovyShell(loader, cfg).evaluate(
 
 ## 控制器验收记录
 
-- 三个 `_Test` 作业的 #1 仅执行源码检出，均成功。Git Parameter 返回的分支数依次为 13、13、20，三个表单的默认分支均为 `origin/CI_MASTER`。
+- 第一批三个 `_Test` 作业的 #1 仅执行源码检出，均成功。Git Parameter 返回的分支数依次为 13、13、20，三个表单的默认分支均为 `origin/CI_MASTER`。
 - 使用原参数名向三个 `buildWithParameters` 入口提交，均收到 HTTP 201。重复初始化跳过构建，重复安装的 `config.xml` 内容和修改时间一致。
 - 三个默认场景的 SCM 检出记录均显示，游戏仓库提供 changelog 和轮询基线。共享库镜像只提供固定版本的库代码。三个验收作业均为手动触发。首轮成功构建的阶段名称和顺序分别与正式基线的 11、11、13 个阶段一致。
 - 正式安装包基线已校验。ArrowOut Android 为 `1.1.4 (1140)`，ArrowOut iOS 为 `1.1.1 (141)`，HexaSort Android 为 `1.5.7 (1574)`。
@@ -64,6 +65,10 @@ new GroovyShell(loader, cfg).evaluate(
 - iOS 调用来源分支的 `AutoBuild.sh`。测试工作区内的脚本副本将输出根目录改为测试目录，供同机并行保护正式导出。打开 `BUILD_APPSTORE` 时应产出 Ad Hoc 和 App Store 两个 IPA，并记录一次 TestFlight 调用。关闭时仅归档 Ad Hoc IPA。
 - HexaSort 的 Firebase 配置使用工作区 JSON。NAS 测试替身位于相同阶段。成功构建归档 `nas-upload-result.json`，模拟客户端失败时仍执行后续阶段，NAS 阶段显示 `FAILURE`，构建显示 `UNSTABLE`。
 - 交付核对以本机替身记录为依据。真实发布与正式切换须按[实施计划](jenkins-build-plan.md)继续验收。
+
+## iOS 新配置验收范围
+
+ArrowOut 的全量验收沿用既有结果。本轮通过轻量替身检查两个项目在 `BUILD_APPSTORE` 开关两态的阶段顺序、打包参数、IPA 命名、输出隔离和上传工具选择。实际打包只运行新接入的 HexaSort iOS 双包场景。它的首次 SCM 检出成功，分支下拉返回 20 条分支，表单与正式作业一致。
 
 ## 实际打包记录
 
@@ -78,7 +83,7 @@ new GroovyShell(loader, cfg).evaluate(
 | [HexaSort_Test #4](http://10.10.2.182:8080/job/HexaSort_Test/4/) 默认参数、NAS 成功 | `v0.6.0-test.4` | 源码 `27599c65` 与正式基线相同。APK、AAB 为 `1.5.7 (1574)`。Firebase JSON 指向测试工作区，NAS 结果的文件名、大小及 SHA-256 与 APK 一致。 |
 | [HexaSort_Test #5](http://10.10.2.182:8080/job/HexaSort_Test/5/) NAS 失败 | `v0.6.0-test.4` | 同一提交生成已签名 APK、AAB。NAS 阶段为 `FAILED`，构建为 `UNSTABLE`，后续两阶段继续成功。 |
 
-三套验收作业均已恢复为按表单所选分支检出、默认交付替身的 `v0.6.0-test.4` 入口。固定提交和 NAS 失败配置仅用于对应验收记录。
+Android 的两个验收入口固定到 `v0.6.0-test.4`，iOS 的两个验收入口固定到 `v0.6.0-test.6`。固定提交和 NAS 失败配置仅用于对应验收记录。
 
 ## 切换前保留的核对项
 
