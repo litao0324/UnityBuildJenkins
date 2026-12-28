@@ -26,7 +26,9 @@ def jenkins = Jenkins.get()
 def root = new File(repoRoot.toString(), 'resources/unityci/compatibility').canonicalFile
 String action = binding.hasVariable('mode') ? mode : 'preview'
 assert action in ['preview', 'initialize', 'install', 'verify']
-def yaml = new Yaml(new SafeConstructor(new LoaderOptions()))
+def yamlOptions = new LoaderOptions()
+yamlOptions.allowDuplicateKeys = false
+def yaml = new Yaml(new SafeConstructor(yamlOptions))
 def readYaml = { File file -> file.withReader('UTF-8') { yaml.load(it) } }
 Map definitions = readYaml(new File(root, 'parameters.yml'))
 List<String> targets = binding.hasVariable('targets') ? binding.targets :

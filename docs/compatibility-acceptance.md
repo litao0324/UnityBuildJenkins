@@ -19,7 +19,7 @@ def cfg = new Binding([
     out: out,
     mode: 'preview',
     targets: ['arrowout-android', 'arrowout-ios', 'hexasort-android'],
-    libraryVersion: 'v0.6.0-test.3'
+    libraryVersion: 'v0.6.0-test.4'
 ])
 def loader = jenkins.model.Jenkins.get().pluginManager.uberClassLoader
 new GroovyShell(loader, cfg).evaluate(

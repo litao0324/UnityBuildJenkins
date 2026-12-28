@@ -49,7 +49,12 @@ String nas(Map spec, Map build, String apk) {
         }
         String url = 'https://nas.example.invalid/compatibility-test'
         String result = "${build.output}/nas-upload-result.json"
-        writeJSON(file: result, json: [status: 'completed', shareUrl: url, artifact: apk, simulated: true])
+        long bytes = withEnv(["COMPAT_PACKAGE=${apk}"]) {
+            sh(script: 'stat -f %z "$COMPAT_PACKAGE"', returnStdout: true).trim().toLong()
+        }
+        writeJSON(file: result, json: [status: 'succeeded', simulated: true, result: [
+            share_url: url, filename: apk.tokenize('/').last(), bytes: bytes, sha256: sha256(file: apk)
+        ]])
         archiveArtifacts(artifacts: result, fingerprint: true)
         return url
     }
