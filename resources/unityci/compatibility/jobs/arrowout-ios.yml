@@ -8,13 +8,14 @@ source:
   credentialsId: MavericksCI
   defaultBranch: origin/CI_MASTER
   timeout: 300
-unity:
-  version: 2022.3.62f2
-  method: BuildExportor.ExportIos
 ios:
-  pod: /usr/local/bin/pod
-  buildScript: AutoBuild.sh
+  desktopDirectory: AutoArrowOut
+  outputAssignment: 'OUTPUT_ROOT="${HOME}/Desktop/AutoArrowOut"'
+  stages:
+    - name: Build iOS
+      mode: AdHoc
+      appStoreMode: Both
+  ipaBaseName: ArrowCrush
   bundleId: arrow.out.cube.go.eacape.brain.puzzle.ios
   appId: '6784167001'
-parameters:
-  order: [IS_CUSTOM_VERSION, VERSION_NAME, ENV_NAME, NET_ENV_NAME, REMOTE_BRANCH_NAME, BUILD_APPSTORE]
+  uploadTool: UploadAppStoreTool.sh

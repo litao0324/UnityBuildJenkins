@@ -17,14 +17,15 @@ void file(Map spec, Map build, String path) {
 
 void testFlight(Map spec, Map build, String path) {
     if (build.test) {
-        record(build, 'TestFlight', [path, spec.ios.appId, spec.ios.bundleId, build.version, build.code])
-        withEnv(["COMPAT_PACKAGE=${path}", "COMPAT_COPY=${build.outputPath}/packages/AppStore-ArrowCrush.ipa"]) {
+        record(build, 'TestFlight', [path, spec.ios.appId, spec.ios.bundleId, build.version, build.code], [executable: spec.ios.uploadTool])
+        withEnv(["COMPAT_PACKAGE=${path}", "COMPAT_COPY=${build.outputPath}/packages/AppStore-${spec.ios.ipaBaseName}.ipa"]) {
             sh 'mkdir -p "$(dirname "$COMPAT_COPY")" && cp "$COMPAT_PACKAGE" "$COMPAT_COPY"'
         }
         return
     }
-    withEnv(packageEnv(spec, build, path) + ["APP_ID=${spec.ios.appId}", "BUNDLE_ID=${spec.ios.bundleId}"]) {
-        sh '''"$HOME/.jenkins/tools/UploadAppStoreTool.sh" "$COMPAT_PACKAGE" "$APP_ID" "$BUNDLE_ID" \
+    withEnv(packageEnv(spec, build, path) + ["APP_ID=${spec.ios.appId}", "BUNDLE_ID=${spec.ios.bundleId}",
+        "COMPAT_UPLOAD_TOOL=${env.HOME}/.jenkins/tools/${spec.ios.uploadTool}"]) {
+        sh '''"$COMPAT_UPLOAD_TOOL" "$COMPAT_PACKAGE" "$APP_ID" "$BUNDLE_ID" \
             "$VERSION_NAME" "$VERSION_CODE"'''
     }
 }
@@ -96,9 +97,9 @@ private List packageEnv(Map spec, Map build, String path) {
         "VERSION_NAME=${build.version}", "VERSION_CODE=${build.code}"]
 }
 
-private void record(Map build, String tool, List arguments) {
+private void record(Map build, String tool, List arguments, Map details = [:]) {
     String journal = "${build.output}/delivery-calls.json"
     List calls = fileExists(journal) ? readJSON(file: journal, returnPojo: true) : []
-    calls.add([tool: tool, arguments: arguments])
+    calls.add([tool: tool, arguments: arguments] + details)
     writeJSON(file: journal, json: calls, pretty: 2)
 }

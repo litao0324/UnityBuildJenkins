@@ -10,6 +10,12 @@ def call(Map entry) {
         error("此入口仅可由 ${expectedJob} 使用")
     }
 
+    if (spec.platform == 'ios') {
+        Map defaults = readYaml(text: libraryResource('unityci/compatibility/ios.yml'))
+        spec.unity = defaults.unity + (spec.unity ?: [:])
+        spec.ios = defaults.subMap(['exportPath', 'infoPlist', 'pod', 'buildScript']) + spec.ios
+    }
+
     Map build = [
         test: test,
         nasFailure: entry.nasFailure == true,
@@ -176,64 +182,32 @@ private void buildAndroid(Map spec, Map build) {
 }
 
 private void buildIos(Map spec, Map build) {
+    String exportPath = "${spec.project}/${spec.ios.exportPath}"
     stage('Clean Previous Export') {
-        dir("${spec.project}/proj.ios") { deleteDir() }
+        dir(exportPath) { deleteDir() }
     }
     stage('Export iOS Project') {
         exportUnity(spec, build)
     }
     stage('Get VersionName') {
-        dir("${spec.project}/proj.ios") {
-            build.version = sh(script: "/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Info.plist",
-                returnStdout: true).trim()
+        dir(exportPath) {
+            withEnv(["COMPAT_INFO_PLIST=${spec.ios.infoPlist}"]) {
+                build.version = sh(script: '''/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$COMPAT_INFO_PLIST"''',
+                    returnStdout: true).trim()
+            }
         }
     }
     stage('Get EnvName') {
         readEnvironments(spec, build)
     }
     stage('Pos install') {
-        dir("${spec.project}/proj.ios") {
+        dir(exportPath) {
             withEnv(["COMPAT_POD=${spec.ios.pod}", 'LANG=en_US.UTF-8']) {
                 sh '"$COMPAT_POD" install'
             }
         }
     }
-    String exportRoot = build.test ? "${build.outputPath}/ios-export" : "${env.HOME}/Desktop/AutoArrowOut"
-    stage('Build iOS') {
-        dir(spec.project) {
-            String executable = spec.ios.buildScript
-            if (build.test) {
-                // Rebase only the output directory in a workspace copy. Keep HOME for Apple signing.
-                String original = readFile(executable)
-                String location = 'OUTPUT_ROOT="${HOME}/Desktop/AutoArrowOut"'
-                if (original.readLines().count { it == location } != 1) {
-                    error('AutoBuild.sh 的输出路径已变化，无法安全隔离此分支的导出')
-                }
-                executable = '.jenkins-autobuild-test.sh'
-                writeFile(file: executable, text: original.replace(location, 'OUTPUT_ROOT="${COMPAT_IOS_EXPORT_ROOT:?}"'))
-            }
-            withEnv(["COMPAT_IOS_EXPORT_ROOT=${exportRoot}", "COMPAT_IOS_SCRIPT=${executable}",
-                     "COMPAT_VERSION=${build.version}", "COMPAT_CODE=${build.code}",
-                     "COMPAT_BUILD_TYPE=${build.appStore ? 'Both' : 'AdHoc'}"]) {
-                sh '''set -eu
-                    chmod +x "./$COMPAT_IOS_SCRIPT"
-                    "./$COMPAT_IOS_SCRIPT" "$COMPAT_VERSION" "$COMPAT_CODE" "$COMPAT_BUILD_TYPE"
-                '''
-            }
-        }
-    }
-    stage('ArchiveArtifacts') {
-        if (build.appStore) {
-            compatibilityDelivery.testFlight(spec, build, "${exportRoot}/AppStore/ArrowCrush.ipa")
-        }
-        String suffix = "${build.version}-${build.code}-${env.BUILD_ID}-release.ipa"
-        String renamed = "${exportRoot}/AdHoc/ArrowCrush-${suffix}"
-        withEnv(["COMPAT_IPA=${exportRoot}/AdHoc/ArrowCrush.ipa", "COMPAT_NAMED_IPA=${renamed}"]) {
-            sh 'mv "$COMPAT_IPA" "$COMPAT_NAMED_IPA"'
-        }
-        compatibilityDelivery.file(spec, build, renamed)
-        build.packageName = "${spec.project}-${suffix}"
-    }
+    compatibilityIos.packageProject(spec, build)
 }
 
 private void readEnvironments(Map spec, Map build) {

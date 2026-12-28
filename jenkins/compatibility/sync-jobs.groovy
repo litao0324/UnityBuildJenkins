@@ -18,7 +18,6 @@ import org.yaml.snakeyaml.LoaderOptions
 import org.yaml.snakeyaml.Yaml
 import org.yaml.snakeyaml.constructor.SafeConstructor
 
-import javax.xml.transform.stream.StreamSource
 import java.util.regex.Pattern
 
 // Use a trusted checkout in the Jenkins Script Console. Default mode previews.
@@ -31,8 +30,9 @@ yamlOptions.allowDuplicateKeys = false
 def yaml = new Yaml(new SafeConstructor(yamlOptions))
 def readYaml = { File file -> file.withReader('UTF-8') { yaml.load(it) } }
 Map definitions = readYaml(new File(root, 'parameters.yml'))
+Map iosDefaults = readYaml(new File(root, 'ios.yml'))
 List<String> targets = binding.hasVariable('targets') ? binding.targets :
-    ['arrowout-android', 'arrowout-ios', 'hexasort-android']
+    ['arrowout-android', 'arrowout-ios', 'hexasort-android', 'hexasort-ios']
 String version = binding.hasVariable('libraryVersion') ? libraryVersion : null
 if (action == 'install') {
     assert version ==~ /v\d+\.\d+\.\d+(?:-test\.\d+)?/ : '安装需要固定的共享库版本标签'
@@ -69,9 +69,9 @@ targets.each { String id ->
     String description = "JenkinsBuild 隔离验收（${id}）"
     Map shared = definitions.shared
     Map platform = definitions[spec.platform]
-    Map overrides = spec.parameters.overrides ?: [:]
+    Map overrides = spec.parameters?.overrides ?: [:]
     Set allowed = (shared.keySet() + platform.keySet()) as Set
-    List<String> order = spec.parameters.order
+    List<String> order = spec.parameters?.order ?: (spec.platform == 'ios' ? iosDefaults.parameterOrder : null)
     assert order && order.unique(false) == order && allowed.containsAll(order) && order.containsAll(shared.keySet())
     assert allowed.containsAll(overrides.keySet()) && order.containsAll(overrides.keySet())
 

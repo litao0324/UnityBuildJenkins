@@ -8,6 +8,17 @@
 
 正式配置、内联脚本和经签名校验的基线产物备份位于 `.cache/jenkins-job-backups/compatibility-2026-12-28/`，目录权限为 700，文件权限为 600。ArrowOut iOS 最近一次成功构建使用 `origin/ox150`，正式表单默认值是 `origin/CI_MASTER`。对照构建时应记录实际分支和提交。
 
+## iOS 共用流程与项目差异
+
+两条正式 iOS 作业使用相同的六个表单参数，默认检出 `origin/CI_MASTER`。通用流程依次清理上一次 Unity 导出、调用 Unity、读取 `Info.plist` 版本及工程环境、安装 Pods，然后执行项目配置中的打包阶段。构建编号取当前 Jenkins 构建编号。之后共用 IPA 命名和归档、FileTool、TestFlight 及通知逻辑。测试作业在独立工作区导出并记录交付调用。
+
+| 配置项 | ArrowOut | HexaSort |
+| --- | --- | --- |
+| 打包阶段与模式 | `Build iOS` 使用 `Both` 或 `AdHoc` | 启用商店包时先运行 `Build AppStore`，再运行 `Build AdHoc` |
+| 项目脚本的输出目录 | `~/Desktop/AutoArrowOut` | `~/Desktop/AutoHexaSort` |
+| 原始 IPA 与 Ad Hoc 命名前缀 | `ArrowCrush.ipa`，前缀 `ArrowCrush` | `DreamHex.ipa`，前缀 `HexaSort` |
+| TestFlight 上传脚本 | `UploadAppStoreTool.sh` | `UploadAppStoreToolLongWind.sh` |
+
 ## 新项目配置清单
 
 复制最接近的同平台作业配置，并登记作业名、工程目录、平台、节点、游戏仓库、凭据 ID 与默认分支。核对 Unity 编辑器版本及导出方法、Gradle 工具名或 CocoaPods 和 Xcode 签名设置。用首个成功导出确认产物路径、包标识和命名格式，再登记分发工具与通知地址、参数顺序和必要的覆盖项。iOS 兼容编排目前使用 ArrowOut 的 `AutoBuild.sh`、`proj.ios` 和 `ArrowCrush.ipa` 命名，新项目应核对这些接口后再接入。

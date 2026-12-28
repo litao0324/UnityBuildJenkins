@@ -1,0 +1,8 @@
+unity:
+  version: 2022.3.62f2
+  method: BuildExportor.ExportIos
+exportPath: proj.ios
+infoPlist: Info.plist
+pod: /usr/local/bin/pod
+buildScript: AutoBuild.sh
+parameterOrder: [IS_CUSTOM_VERSION, VERSION_NAME, ENV_NAME, NET_ENV_NAME, REMOTE_BRANCH_NAME, BUILD_APPSTORE]
