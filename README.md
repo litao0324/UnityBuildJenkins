@@ -21,7 +21,7 @@ HexaSort 的干净导入会在项目的 Sprite Atlas 和 Easy Save 导入回调�
       --base-path=/Users/mavl/Documents/JenkinsBuild --strict-paths \
       --export-all --disable=receive-pack /Users/mavl/Documents/JenkinsBuild/.git
 
-1. 注册名为 unity-ci 的 Pipeline Shared Library，选择 Modern SCM → Git，填入上述管线仓库地址。默认版本填 v0.1.0，允许 Jenkinsfile 指定版本。
+1. 注册名为 unity-ci 的 Pipeline Shared Library，选择 Modern SCM → Git，填入上述管线仓库地址。默认版本填 v0.1.1，允许 Jenkinsfile 指定版本。
 2. 新建独立 Pipeline 任务，例如 HexaSort-Android-Pilot。Definition 选择 Pipeline script from SCM，Git 地址同上，分支填 main，脚本路径填 Jenkinsfile。
 3. 运行试点。REF 留空使用配置里的 CI_MASTER。默认 PROFILE 为 source，版本和环境沿用检出提交中的项目设置。PROFILE 为 sandbox 时同时填写 VERSION_NAME 和 VERSION_CODE，Unity 会应用该版本和 Sandbox 环境。REF 也支持分支名、完整 Git tag ref 或 40 位提交 SHA。
 4. 在 Jenkins 构建页查看归档。manifest.json 记录源码提交、管线配置提交、Unity 版本、包标识、应用版本和每个安装包的 SHA-256。失败时通过 unity.log 或 gradle.log 定位。

@@ -14,7 +14,7 @@ android:
   compileSdk: 36
   buildTools: "35.0.0"
   packageId: com.hexa.sort.puzzle.stack.color.game
-  gradleTasks: [assembleRelease, bundleRelease]
+  gradleTasks: [bundleRelease, assembleRelease]
   outputs:
     apk: launcher/build/outputs/apk/release/*.apk
     aab: launcher/build/outputs/bundle/release/*.aab

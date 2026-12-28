@@ -152,12 +152,15 @@ class AndroidBuild:
     def package_project(self):
         self.logs.mkdir(parents=True, exist_ok=True)
         log = self.logs / "gradle.log"
+        environment = self.android_env(self.java_home())
         with log.open("w", encoding="utf-8") as stream:
-            subprocess.run(
-                [self.gradle, "--no-daemon", *self.android["gradleTasks"]],
-                cwd=self.export, env=self.android_env(self.java_home()),
-                stdout=stream, stderr=subprocess.STDOUT, check=True,
-            )
+            for task in self.android["gradleTasks"]:
+                print(f"\n=== Gradle {task} ===", file=stream, flush=True)
+                subprocess.run(
+                    [self.gradle, "--no-daemon", "--stacktrace", task],
+                    cwd=self.export, env=environment,
+                    stdout=stream, stderr=subprocess.STDOUT, check=True,
+                )
 
     def bundletool(self):
         tools = sorted((self.android_player / "Tools").glob("bundletool-all-*.jar"))
