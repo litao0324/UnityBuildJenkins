@@ -1,5 +1,9 @@
 def call(Map settings) {
     String agentLabel = settings.agentLabel
+    String platform = settings.platform ?: 'android'
+    if (!(platform in ['android', 'ios'])) {
+        error("不支持的构建平台：${platform}")
+    }
 
     pipeline {
         agent { label agentLabel }
@@ -13,9 +17,9 @@ def call(Map settings) {
 
         parameters {
             string(name: 'REF', defaultValue: '', description: 'Git 分支、完整 refs/tags/… 或 40 位提交 SHA。留空使用项目配置。')
-            string(name: 'PROFILE', defaultValue: 'source', description: '构建配置。HexaSort 支持 source 和 sandbox。')
-            string(name: 'VERSION_NAME', defaultValue: '', description: '启用覆盖的配置需要填写 Android 版本名。')
-            string(name: 'VERSION_CODE', defaultValue: '', description: '启用覆盖的配置需要填写 Android 版本号。')
+            string(name: 'PROFILE', defaultValue: 'source', description: '项目构建配置。')
+            string(name: 'VERSION_NAME', defaultValue: '', description: '使用覆盖配置时填写应用版本名。')
+            string(name: 'VERSION_CODE', defaultValue: '', description: '使用覆盖配置时填写构建号。iOS 也支持单独指定构建号。')
         }
 
         stages {
@@ -29,12 +33,13 @@ def call(Map settings) {
                             pipelineCheckout = checkout scm
                             config = readYaml(file: settings.config)
                         }
-                        if (!config.source?.url || !config.source?.projectPath || !config.android?.gradleTool) {
-                            error('项目配置需要 source.url、source.projectPath 和 android.gradleTool')
+                        Map platformConfig = config[platform]
+                        if (!config.source?.url || !config.source?.projectPath || !platformConfig) {
+                            error("项目配置需要 source.url、source.projectPath 和 ${platform} 配置")
                         }
                         String profile = params.PROFILE?.trim() ?: 'source'
-                        if (!config.android.profiles?.containsKey(profile)) {
-                            error("未配置 Android profile：${profile}")
+                        if (!platformConfig.profiles?.containsKey(profile)) {
+                            error("未配置 ${platform} profile：${profile}")
                         }
 
                         String requestedRef = params.REF?.trim() ?: config.source.ref
@@ -42,6 +47,10 @@ def call(Map settings) {
                         List<Map> remote = [[url: config.source.url]]
                         if (config.source.credentialsId) {
                             remote[0].credentialsId = config.source.credentialsId
+                        }
+                        Map clone = [$class: 'CloneOption', timeout: 30]
+                        if (config.source.reference) {
+                            clone.reference = config.source.reference
                         }
                         Map sourceCheckout
                         dir('source') {
@@ -53,16 +62,17 @@ def call(Map settings) {
                                         $class: 'GitSCM',
                                         branches: [[name: ref]],
                                         userRemoteConfigs: remote,
-                                        extensions: [[$class: 'CloneOption', timeout: 30],
-                                                     [$class: 'CheckoutOption', timeout: 30]]
+                                        extensions: [clone, [$class: 'CheckoutOption', timeout: 30]]
                                     ]
                                 )
                             }
                         }
-                        env.UNITY_CI_GRADLE_HOME = tool(
-                            name: config.android.gradleTool,
-                            type: 'hudson.plugins.gradle.GradleInstallation'
-                        )
+                        if (platform == 'android') {
+                            env.UNITY_CI_GRADLE_HOME = tool(
+                                name: platformConfig.gradleTool,
+                                type: 'hudson.plugins.gradle.GradleInstallation'
+                            )
+                        }
                         writeJSON(file: 'build-input.json', json: [
                             config: config,
                             ref: requestedRef,
@@ -73,28 +83,29 @@ def call(Map settings) {
                             versionName: params.VERSION_NAME?.trim() ?: '',
                             versionCode: params.VERSION_CODE?.trim() ?: ''
                         ])
-                        writeFile(file: 'android_build.py', text: libraryResource('unityci/android_build.py'))
-                        runAndroid('preflight')
+                        writeFile(file: 'build_common.py', text: libraryResource('unityci/build_common.py'))
+                        writeFile(file: "${platform}_build.py", text: libraryResource("unityci/${platform}_build.py"))
+                        runPlatform(platform, 'preflight')
                     }
                 }
             }
 
-            stage('Export Android project') {
+            stage('Export Unity project') {
                 steps {
-                    script { runAndroid('export_project') }
+                    script { runPlatform(platform, 'export_project') }
                 }
             }
 
-            stage('Build APK and AAB') {
+            stage('Package application') {
                 steps {
-                    script { runAndroid('package_project') }
+                    script { runPlatform(platform, 'package_project') }
                 }
             }
 
             stage('Verify and archive') {
                 steps {
-                    script { runAndroid('collect') }
-                    archiveArtifacts(artifacts: 'output/*.apk,output/*.aab,output/symbols.zip,output/manifest.json',
+                    script { runPlatform(platform, 'collect') }
+                    archiveArtifacts(artifacts: 'output/*.apk,output/*.aab,output/*.ipa,output/symbols.zip,output/manifest.json',
                                      onlyIfSuccessful: true)
                 }
             }
@@ -131,13 +142,15 @@ private String checkoutRef(String value) {
     return ref.replaceFirst('^refs/heads/', 'refs/remotes/origin/')
 }
 
-private void runAndroid(String phase) {
-    withEnv(["UNITY_CI_PHASE=${phase}"]) {
+private void runPlatform(String platform, String phase) {
+    withEnv(["UNITY_CI_PLATFORM=${platform}", "UNITY_CI_PHASE=${phase}"]) {
         sh(label: phase, script: '''
             set -eu
-            python3 android_build.py "$UNITY_CI_PHASE" \
-                --input build-input.json --source source --output output \
-                --gradle "$UNITY_CI_GRADLE_HOME/bin/gradle"
+            set -- "$UNITY_CI_PHASE" --input build-input.json --source source --output output
+            if [ "$UNITY_CI_PLATFORM" = android ]; then
+                set -- "$@" --gradle "$UNITY_CI_GRADLE_HOME/bin/gradle"
+            fi
+            python3 "$UNITY_CI_PLATFORM"_build.py "$@"
         ''')
     }
 }

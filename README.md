@@ -1,15 +1,18 @@
-# Unity Android 构建试点
+# Unity 移动端构建试点
 
-这个 Git 仓库同时维护 Jenkins 共享库和 HexaSort Android 的试点任务定义。构建流程检出源码、用项目声明的 Unity 版本导出 Gradle 工程、生成并校验 APK 与 AAB，最后把产物、已生成的符号文件、清单和日志归档到 Jenkins。
+这个 Git 仓库维护 Jenkins 共享库和 HexaSort 的 Android、iOS 试点。构建流程检出源码，调用项目声明的 Unity 版本与平台工具，最后把安装包、已生成的符号文件、清单和日志归档到 Jenkins。
 
 | 文件 | 用途 |
 | --- | --- |
-| [Jenkinsfile](Jenkinsfile) | HexaSort 试点入口，固定共享库版本 |
+| [Jenkinsfile](Jenkinsfile) | HexaSort Android 入口，固定共享库版本 |
+| [Jenkinsfile.ios](Jenkinsfile.ios) | HexaSort iOS 入口，固定共享库版本 |
 | [projects/HexaSort/android.yml](projects/HexaSort/android.yml) | 游戏仓库、Unity 入口、Gradle 任务、包标识和构建 profile |
+| [projects/HexaSort/ios.yml](projects/HexaSort/ios.yml) | iOS 导出入口、Xcode 工作区、包标识和构建 profile |
 | [vars/unityBuild.groovy](vars/unityBuild.groovy) | 通用 Jenkins 编排、参数、检出和归档 |
 | [resources/unityci/android_build.py](resources/unityci/android_build.py) | Mac 节点上的 Unity、Gradle 和产物验收 |
+| [resources/unityci/ios_build.py](resources/unityci/ios_build.py) | Mac 节点上的 Unity、CocoaPods、Xcode 和 IPA 验收 |
 
-## 新建试点任务
+## Android 试点
 
 Jenkins 需要 Git、Pipeline Shared Groovy Libraries、Pipeline Utility Steps、Gradle 和 Timestamper 插件。标签为 built-in 的构建节点需要 Git、Python 3.9+、JDK 17、Unity Hub 安装的项目版本及其配套的 Android SDK、NDK。试点使用 Jenkins 已有的 Gradle 工具 gradle813 和 HexaSort 源码检出凭证 MavericksCI。APK 与 AAB 沿用项目的 Gradle 签名设置。
 
@@ -27,6 +30,16 @@ HexaSort 的干净导入会在项目的 Sprite Atlas 和 Easy Save 导入回调�
 4. 在 Jenkins 构建页查看归档。manifest.json 记录源码提交、管线配置提交、Unity 版本、包标识、应用版本和每个安装包的 SHA-256。失败时通过 unity.log 或 gradle.log 定位。
 
 首版范围到 Jenkins 归档为止。NAS、商店、Firebase 符号上传和外部通知继续由各自现有流程处理。
+
+## iOS 试点
+
+Jenkins 任务 HexaSort iOS Test 使用同一 Git 仓库的 main 分支，脚本路径为 Jenkinsfile.ios。节点需要对应版本的 Unity iOS Build Support、Xcode、CocoaPods，以及项目 ExportOptions.plist 所需的本机签名证书和描述文件。首次准备时从现有 HexaSort iOS 工作区复制同版本的 Library 到 ios.librarySeed 指定的位置。source.reference 可提供本地 Git 对象缓存，实际源码提交仍从远端解析。
+
+- source 默认按项目版本导出 Ad Hoc IPA，使用源码中的 AdHoc.plist。
+- sandbox 同样导出 Ad Hoc IPA，同时需要 VERSION_NAME 和 VERSION_CODE，并应用 Sandbox 环境。
+- app-store 使用源码中的 AppStore.plist 导出 App Store IPA。可单独指定 VERSION_CODE，供后续发布使用。
+
+Xcode 工程、DerivedData 和 xcarchive 都在试点工作区内生成。归档包括 IPA、存在时的 dSYM 压缩包、manifest.json 和构建日志。两种 IPA 均以本地导出为流程终点。
 
 ## 接入第二个 Android 项目
 
