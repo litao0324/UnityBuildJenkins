@@ -11,7 +11,7 @@
 
 ## iOS 共用流程与项目差异
 
-两条正式 iOS 作业使用相同的六个表单参数，默认检出 `origin/CI_MASTER`。通用流程依次清理上一次 Unity 导出、调用 Unity、读取 `Info.plist` 版本及工程环境、安装 Pods，然后执行项目配置中的打包阶段。构建编号取当前 Jenkins 构建编号。之后共用 IPA 命名和归档、FileTool、TestFlight 及通知逻辑。测试作业在独立工作区导出并记录交付调用。
+两条正式 iOS 作业使用相同的六个表单参数，默认检出 `origin/CI_MASTER`。通用流程依次清理上一次 Unity 导出、调用 Unity、读取 `Info.plist` 版本及工程环境、安装 Pods，然后执行项目配置中的打包阶段。构建编号取当前 Jenkins 构建编号。之后共用 IPA 命名和归档、FileTool、TestFlight 及通知逻辑。测试作业在独立工作区导出并记录交付调用。候选 `v0.6.0-test.6` 在 Pods 安装后，对临时生成的 Xcode 工程关闭 Crashlytics 和 Unity 的符号上传阶段。正式构建继续使用项目生成的阶段。
 
 | 配置项 | ArrowOut | HexaSort |
 | --- | --- | --- |
@@ -68,7 +68,7 @@ new GroovyShell(loader, cfg).evaluate(
 
 ## iOS 新配置验收范围
 
-ArrowOut 的全量验收沿用既有结果。本轮通过轻量替身检查两个项目在 `BUILD_APPSTORE` 开关两态的阶段顺序、打包参数、IPA 命名、输出隔离和上传工具选择。实际打包只运行新接入的 HexaSort iOS 双包场景。它的首次 SCM 检出成功，分支下拉返回 20 条分支，表单与正式作业一致。
+ArrowOut 的全量验收沿用既有结果。本轮通过轻量替身检查两个项目在 `BUILD_APPSTORE` 开关两态的阶段顺序、打包参数、IPA 命名、输出隔离和上传工具选择。实际打包只运行新接入的 HexaSort iOS 双包场景。它的首次 SCM 检出成功，分支下拉返回 20 条分支，表单与正式作业一致。符号隔离修正在两个游戏生成的 Xcode 工程副本上定向验证，其他构建脚本保持一致。
 
 ## 实际打包记录
 
@@ -82,8 +82,9 @@ ArrowOut 的全量验收沿用既有结果。本轮通过轻量替身检查两�
 | [ArrowOut_iOS_Test #5](http://10.10.2.182:8080/job/ArrowOut_iOS_Test/5/) 固定基线对照 | `v0.6.0-test.4` | 与正式 #141 使用相同提交 `b158a79b`、表单参数、Unity 和 Xcode。Ad Hoc 与 App Store IPA 为 `1.1.1 (5)`，两类签名证书均与正式基线一致。 |
 | [HexaSort_Test #4](http://10.10.2.182:8080/job/HexaSort_Test/4/) 默认参数、NAS 成功 | `v0.6.0-test.4` | 源码 `27599c65` 与正式基线相同。APK、AAB 为 `1.5.7 (1574)`。Firebase JSON 指向测试工作区，NAS 结果的文件名、大小及 SHA-256 与 APK 一致。 |
 | [HexaSort_Test #5](http://10.10.2.182:8080/job/HexaSort_Test/5/) NAS 失败 | `v0.6.0-test.4` | 同一提交生成已签名 APK、AAB。NAS 阶段为 `FAILED`，构建为 `UNSTABLE`，后续两阶段继续成功。 |
+| [HexaSort_iOS_Test #2](http://10.10.2.182:8080/job/HexaSort_iOS_Test/2/) 固定基线及补导出 | `v0.6.0-test.5` | 与正式 #1735 使用相同提交 `3ab80884` 和表单参数。Unity、Pods、App Store 归档和导出成功。发现 Xcode 启动 Crashlytics 后台符号上传后停止作业；日志未确认服务端接收结果。随后从该归档单独导出 Ad Hoc。两类 IPA 为 `1.5.7 (2)`，包标识、分发描述文件及签名证书核验通过。 |
 
-Android 的两个验收入口固定到 `v0.6.0-test.4`，iOS 的两个验收入口固定到 `v0.6.0-test.6`。固定提交和 NAS 失败配置仅用于对应验收记录。
+Android 的两个验收入口固定到 `v0.6.0-test.4`，iOS 的两个验收入口固定到 `v0.6.0-test.6`。固定提交和 NAS 失败配置仅用于对应验收记录。HexaSort iOS 的两份已核验 IPA 位于本机 `.cache/compatibility/hexasort-ios-validation/packages/`。首次运行和正式基线均出现 Xcode 清理阶段的 nanopb 目录提示，归档与导出继续完成。
 
 ## 切换前保留的核对项
 
