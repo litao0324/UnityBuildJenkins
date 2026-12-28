@@ -15,11 +15,11 @@ Jenkins 需要 Git、Pipeline Shared Groovy Libraries、Pipeline Utility Steps�
 
 HexaSort 的干净导入会在项目的 Sprite Atlas 和 Easy Save 导入回调中反复重导资源。当前试点每次从同一 Unity 版本的 Library 快照复制到独立检出。快照位置由 android.librarySeed 配置，已排除出 Git。更换节点或 Unity 版本时，先从该节点上同版本、已完成 Android 导入的 HexaSort 项目准备快照。
 
-在 Mac 本地试跑时，可以在终端临时提供管线 Git 仓库。Jenkins 连接地址为 git://127.0.0.1:9419/.git。也可以用团队 Git 服务上的仓库地址。
+这台 Mac 上的 Jenkins 通过 git://127.0.0.1:9419/JenkinsBuild.git 读取本地镜像。LaunchAgent com.mavl.jenkinsbuild-git 提供只读服务，镜像位于 ~/.jenkins/pipeline-git/JenkinsBuild.git。修改管线后，可以把 main 和新标签推送到本地镜像。
 
-    git daemon --listen=127.0.0.1 --port=9419 \
-      --base-path=/Users/mavl/Documents/JenkinsBuild --strict-paths \
-      --export-all --disable=receive-pack /Users/mavl/Documents/JenkinsBuild/.git
+    git push "$HOME/.jenkins/pipeline-git/JenkinsBuild.git" main --follow-tags
+
+其他 Jenkins 实例也可以通过团队 Git 服务读取该仓库。
 
 1. 注册名为 unity-ci 的 Pipeline Shared Library，选择 Modern SCM → Git，填入上述管线仓库地址。默认版本填 v0.1.1，允许 Jenkinsfile 指定版本。
 2. 新建独立 Pipeline 任务，例如 HexaSort-Android-Pilot。Definition 选择 Pipeline script from SCM，Git 地址同上，分支填 main，脚本路径填 Jenkinsfile。
