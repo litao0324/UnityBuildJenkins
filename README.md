@@ -41,6 +41,8 @@ Jenkins 任务 HexaSort iOS Test 使用同一 Git 仓库的 main 分支，脚本
 
 Xcode 工程、DerivedData 和 xcarchive 都在试点工作区内生成。归档包括 IPA、存在时的 dSYM 压缩包、manifest.json 和构建日志。两种 IPA 均以本地导出为流程终点。
 
+ArrowOut iOS 使用 [Jenkinsfile.arrowout.ios](Jenkinsfile.arrowout.ios) 和 [项目配置](projects/ArrowOut/ios.yml)。默认构建原 ArrowOut iOS 最近成功使用的 ox150 分支并导出 Ad Hoc IPA。共享执行器在工作区复制导出选项，固定归档版本和构建号，继续使用项目自己的签名设置。
+
 ## 接入第二个 Android 项目
 
 复制一份项目配置，填写新项目的源码仓库、Unity 相对路径、导出方法、Gradle 任务、包标识和产物匹配规则。新项目可省略 android.librarySeed。新建一个简短的 Jenkinsfile，传入新配置路径并保留对 unity-ci 版本的引用。当前执行器适用于通过 Unity 导出 Gradle 工程且接收相同构建参数的项目。若另一个项目的 Unity 接口不同，先在该项目中提供兼容入口。

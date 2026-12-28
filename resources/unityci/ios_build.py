@@ -31,6 +31,7 @@ class IOSBuild:
         self.workspace = checked_path(self.export, self.ios["workspace"])
         self.info_plist = checked_path(self.export, self.ios["infoPlist"])
         self.export_options = checked_path(self.project, self.profile["exportOptions"])
+        self.staged_export_options = self.work / "ExportOptions.plist"
         self.pod = Path(self.ios["podPath"])
         self.unity_version = read_field(
             (self.project / "ProjectSettings/ProjectVersion.txt").read_text(encoding="utf-8"),
@@ -81,8 +82,10 @@ class IOSBuild:
             raise ValueError("The selected ExportOptions.plist must export locally")
         if options.get("method") != self.profile["exportMethod"]:
             raise ValueError("The selected ExportOptions.plist has a different export method")
-        if options.get("manageAppVersionAndBuildNumber") is not False:
-            raise ValueError("The selected ExportOptions.plist must preserve version and build number")
+        # Keep Xcode's export consistent with the archive without changing the project's plist.
+        options["manageAppVersionAndBuildNumber"] = False
+        self.work.mkdir(parents=True, exist_ok=True)
+        self.staged_export_options.write_bytes(plistlib.dumps(options, sort_keys=False))
         if self.ios.get("librarySeed"):
             copy_library_seed(self.project, self.unity_version, self.ios["librarySeed"])
         print(f"Unity {self.unity_version}; Xcode export method {self.profile['exportMethod']}", flush=True)
@@ -119,7 +122,7 @@ class IOSBuild:
         ], "xcode-archive.log", self.export)
         self.run_logged([
             "/usr/bin/xcodebuild", "-exportArchive", "-archivePath", self.archive,
-            "-exportPath", self.ipa_dir, "-exportOptionsPlist", self.export_options,
+            "-exportPath", self.ipa_dir, "-exportOptionsPlist", self.staged_export_options,
         ], "xcode-export.log", self.export)
 
     def collect(self):
