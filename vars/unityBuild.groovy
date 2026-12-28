@@ -1,9 +1,10 @@
 def call(Map settings) {
     String agentLabel = settings.agentLabel
-    String platform = settings.platform ?: 'android'
-    if (!(platform in ['android', 'ios'])) {
-        error("不支持的构建平台：${platform}")
-    }
+    Map targets = settings.targets ?: [:]
+    String fixedPlatform = settings.platform ?: 'android'
+    List<String> projectChoices = targets ? targets.keySet().toList() : ['默认工程']
+    List<String> platformChoices = targets ? ['android', 'ios'] : [fixedPlatform]
+    List<String> profileChoices = settings.profiles ?: ['source', 'sandbox', 'app-store']
 
     pipeline {
         agent { label agentLabel }
@@ -16,8 +17,10 @@ def call(Map settings) {
         }
 
         parameters {
+            choice(name: 'PROJECT', choices: projectChoices, description: '选择要打包的 Unity 工程。')
+            choice(name: 'PLATFORM', choices: platformChoices, description: '选择目标平台。支持的平台由项目配置决定。')
+            choice(name: 'PROFILE', choices: profileChoices, description: 'source 使用项目默认设置。sandbox 覆盖版本并使用 Sandbox。app-store 用于 iOS 导出。')
             string(name: 'REF', defaultValue: '', description: 'Git 分支、完整 refs/tags/… 或 40 位提交 SHA。留空使用项目配置。')
-            string(name: 'PROFILE', defaultValue: 'source', description: '项目构建配置。')
             string(name: 'VERSION_NAME', defaultValue: '', description: '使用覆盖配置时填写应用版本名。')
             string(name: 'VERSION_CODE', defaultValue: '', description: '使用覆盖配置时填写构建号。iOS 也支持单独指定构建号。')
         }
@@ -27,21 +30,38 @@ def call(Map settings) {
                 steps {
                     deleteDir()
                     script {
+                        String project = params.PROJECT ?: projectChoices.first()
+                        String platform = targets ? (params.PLATFORM ?: platformChoices.first()) : fixedPlatform
+                        if (!(platform in ['android', 'ios'])) {
+                            error("不支持的构建平台：${platform}")
+                        }
+                        String configPath = settings.config
+                        if (targets) {
+                            configPath = targets[project]?.get(platform)
+                            if (!configPath) {
+                                error("未接入工程与平台组合：${project} / ${platform}")
+                            }
+                        }
                         Map config
                         Map pipelineCheckout
                         dir('pipeline') {
                             pipelineCheckout = checkout scm
-                            config = readYaml(file: settings.config)
+                            config = readYaml(file: configPath)
+                        }
+                        if (targets && config.project != project) {
+                            error("工程配置 ${configPath} 的 project 与任务选择不一致")
                         }
                         Map platformConfig = config[platform]
                         if (!config.source?.url || !config.source?.projectPath || !platformConfig) {
                             error("项目配置需要 source.url、source.projectPath 和 ${platform} 配置")
                         }
-                        String profile = params.PROFILE?.trim() ?: 'source'
+                        String profile = params.PROFILE?.trim() ?: profileChoices.first()
                         if (!platformConfig.profiles?.containsKey(profile)) {
-                            error("未配置 ${platform} profile：${profile}")
+                            error("${config.project} / ${platform} 未配置 PROFILE：${profile}")
                         }
 
+                        env.UNITY_CI_PLATFORM = platform
+                        currentBuild.displayName = "#${env.BUILD_NUMBER} ${config.project} / ${platform} / ${profile}"
                         String requestedRef = params.REF?.trim() ?: config.source.ref
                         String ref = checkoutRef(requestedRef)
                         List<Map> remote = [[url: config.source.url]]
@@ -92,19 +112,19 @@ def call(Map settings) {
 
             stage('Export Unity project') {
                 steps {
-                    script { runPlatform(platform, 'export_project') }
+                    script { runPlatform(env.UNITY_CI_PLATFORM, 'export_project') }
                 }
             }
 
             stage('Package application') {
                 steps {
-                    script { runPlatform(platform, 'package_project') }
+                    script { runPlatform(env.UNITY_CI_PLATFORM, 'package_project') }
                 }
             }
 
             stage('Verify and archive') {
                 steps {
-                    script { runPlatform(platform, 'collect') }
+                    script { runPlatform(env.UNITY_CI_PLATFORM, 'collect') }
                     archiveArtifacts(artifacts: 'output/*.apk,output/*.aab,output/*.ipa,output/symbols.zip,output/manifest.json',
                                      onlyIfSuccessful: true)
                 }

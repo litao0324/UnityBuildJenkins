@@ -4,6 +4,7 @@
 
 | 文件 | 用途 |
 | --- | --- |
+| [Jenkinsfile.unity](Jenkinsfile.unity) | Unity Build 统一入口和已接入的工程平台 |
 | [Jenkinsfile](Jenkinsfile) | HexaSort Android 入口，固定共享库版本 |
 | [Jenkinsfile.ios](Jenkinsfile.ios) | HexaSort iOS 入口，固定共享库版本 |
 | [projects/HexaSort/android.yml](projects/HexaSort/android.yml) | 游戏仓库、Unity 入口、Gradle 任务、包标识和构建 profile |
@@ -11,6 +12,20 @@
 | [vars/unityBuild.groovy](vars/unityBuild.groovy) | 通用 Jenkins 编排、参数、检出和归档 |
 | [resources/unityci/android_build.py](resources/unityci/android_build.py) | Mac 节点上的 Unity、Gradle 和产物验收 |
 | [resources/unityci/ios_build.py](resources/unityci/ios_build.py) | Mac 节点上的 Unity、CocoaPods、Xcode 和 IPA 验收 |
+
+## Unity Build 统一任务
+
+Unity Build 使用 main 分支上的 Jenkinsfile.unity。PROJECT、PLATFORM 和 PROFILE 是下拉选项。REF、VERSION_NAME 和 VERSION_CODE 是可选的公共覆盖参数。仓库、默认分支、Unity 入口、包标识、Gradle 任务和 iOS 签名导出选项由各工程的平台配置管理。
+
+| PROJECT | PLATFORM | 可用 PROFILE |
+| --- | --- | --- |
+| HexaSort | android | source、sandbox |
+| HexaSort | ios | source、sandbox、app-store |
+| ArrowOut | ios | source、sandbox、app-store |
+
+下拉框列出所有已接入的工程、平台和配置。任务在检出游戏源码前核对所选组合。sandbox 需要填写版本名和构建号。iOS 的 source 和 app-store 也可以单独覆盖构建号。统一任务串行构建，构建标题显示工程、平台和 PROFILE。
+
+新增工程或平台时，在 Jenkinsfile.unity 登记项目配置路径，并按该平台的现有配置填写源码和打包参数。若增加新的预设名，也把它加入入口的 profiles 下拉列表。
 
 ## Android 试点
 
