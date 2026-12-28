@@ -145,14 +145,35 @@ targets.each { String id ->
         assert job
         def branch = job.getProperty(ParametersDefinitionProperty).getParameterDefinition('REMOTE_BRANCH_NAME')
         def choices = branch.descriptor.doFillValueItems(job, branch.name)
-        assert spec.source.defaultBranch in choices.values*.value : choices.errors
-        assert choices.values.size() > 1 : "${name} 未返回其他分支: ${choices.errors}"
+        assert !choices.errors && spec.source.defaultBranch in choices.values*.value :
+            "${name} 未能查询默认分支: ${choices.errors}"
         println "  源码分支数 ${choices.values.size()}，包括 ${spec.source.defaultBranch}"
         return
     }
 
     def parameterProperty = new ParametersDefinitionProperty(parameters)
-    if (action == 'initialize' && !job) {
+    def matchesParameters = {
+        def existing = job.getProperty(ParametersDefinitionProperty)
+        existing?.parameterDefinitions?.collect(describe) == parameters.collect(describe)
+    }
+    def applyDefinition = { String source, boolean sameParameters ->
+        def change = new BulkChange(job)
+        try {
+            if (!sameParameters) {
+                job.removeProperty(ParametersDefinitionProperty)
+                job.addProperty(parameterProperty)
+            }
+            job.definition = new CpsFlowDefinition(source, true)
+            change.commit()
+        } finally {
+            change.abort()
+        }
+    }
+    if (action == 'initialize') {
+        if (job && (job.lastSuccessfulBuild || job.isInQueue() || job.builds.any { it.isBuilding() })) {
+            println '  跳过初始化构建'
+            return
+        }
         String branch = spec.source.defaultBranch.substring('origin/'.length())
         def quote = { String value -> JsonOutput.toJson(value).replace('$', '\\$') }
         String bootstrap = """// JenkinsBuild SCM bootstrap
@@ -173,9 +194,10 @@ node(${quote(spec.agent)}) {
     }
 }
 """
-        def acl = new AuthorizationMatrixProperty([])
-        acl.inheritanceStrategy = new NonInheritingStrategy()
-        String config = """<flow-definition>
+        if (!job) {
+            def acl = new AuthorizationMatrixProperty([])
+            acl.inheritanceStrategy = new NonInheritingStrategy()
+            String config = """<flow-definition>
   <description>${xml(description)}</description>
   <properties>
     ${serialize(acl)}
@@ -185,19 +207,19 @@ node(${quote(spec.agent)}) {
   ${serialize(new CpsFlowDefinition(bootstrap, true)).replaceFirst(/^<[^>]+>/, '<definition class="org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition">').replaceFirst(/<\/org\.jenkinsci\.plugins\.workflow\.cps\.CpsFlowDefinition>$/, '</definition>')}
   <disabled>false</disabled>
 </flow-definition>"""
-        job = jenkins.createProjectFromXML(name, new ByteArrayInputStream(config.getBytes('UTF-8')))
-    }
-    assert job
-    if (action == 'initialize') {
-        if (job.lastSuccessfulBuild || job.isInQueue() || job.builds.any { it.isBuilding() }) {
-            println '  跳过初始化构建'
+            job = jenkins.createProjectFromXML(name, new ByteArrayInputStream(config.getBytes('UTF-8')))
         } else {
             assert job.definition.script.startsWith('// JenkinsBuild SCM bootstrap')
-            assert job.scheduleBuild2(0, new hudson.model.CauseAction(new hudson.model.Cause.UserIdCause()))
-            println '  源码初始化已入队'
+            boolean sameParameters = matchesParameters()
+            if (!sameParameters || job.definition.script != bootstrap) {
+                applyDefinition(bootstrap, sameParameters)
+            }
         }
+        assert job.scheduleBuild2(0, new hudson.model.CauseAction(new hudson.model.Cause.UserIdCause()))
+        println '  源码初始化已入队'
         return
     }
+    assert job
 
     Map seeds = binding.hasVariable('librarySeeds') ? binding.librarySeeds : [:]
     Map runOptions = binding.hasVariable('testOptions') ? (binding.testOptions[id] ?: [:]) : [:]
@@ -215,23 +237,12 @@ node(${quote(spec.agent)}) {
 
 unityCompatibility(job: '${id}', test: true${options})
 """
-    def existing = job.getProperty(ParametersDefinitionProperty)
-    boolean sameParameters = existing?.parameterDefinitions?.collect(describe) == parameters.collect(describe)
+    boolean sameParameters = matchesParameters()
     if (sameParameters && job.definition.script == script) {
         println '  配置一致，跳过保存'
         return
     }
     assert !job.isInQueue() && !job.builds.any { it.isBuilding() } && job.lastSuccessfulBuild
-    def change = new BulkChange(job)
-    try {
-        if (!sameParameters) {
-            job.removeProperty(ParametersDefinitionProperty)
-            job.addProperty(parameterProperty)
-        }
-        job.definition = new CpsFlowDefinition(script, true)
-        change.commit()
-    } finally {
-        change.abort()
-    }
+    applyDefinition(script, sameParameters)
     println "  已安装 ${version}"
 }

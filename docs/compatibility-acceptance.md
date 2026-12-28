@@ -2,11 +2,15 @@
 
 | 正式基线 | 独立验收作业 | 作业配置 |
 | --- | --- | --- |
-| [ArrowOut #621](http://10.10.2.182:8080/job/ArrowOut/621/) | [ArrowOut_Test](http://10.10.2.182:8080/job/ArrowOut_Test/) | [arrowout-android.yml](../resources/unityci/compatibility/jobs/arrowout-android.yml) |
+| [ArrowOut #622](http://10.10.2.182:8080/job/ArrowOut/622/) | [ArrowOut_Test](http://10.10.2.182:8080/job/ArrowOut_Test/) | [arrowout-android.yml](../resources/unityci/compatibility/jobs/arrowout-android.yml) |
 | [ArrowOut_iOS #141](http://10.10.2.182:8080/job/ArrowOut_iOS/141/) | [ArrowOut_iOS_Test](http://10.10.2.182:8080/job/ArrowOut_iOS_Test/) | [arrowout-ios.yml](../resources/unityci/compatibility/jobs/arrowout-ios.yml) |
 | [HexaSort #2806](http://10.10.2.182:8080/job/HexaSort/2806/) | [HexaSort_Test](http://10.10.2.182:8080/job/HexaSort_Test/) | [hexasort-android.yml](../resources/unityci/compatibility/jobs/hexasort-android.yml) |
 
-正式配置和内联脚本的本机备份位于 `.cache/jenkins-job-backups/compatibility-2026-12-28/`，目录权限为 700，文件权限为 600。ArrowOut iOS 最近一次成功构建使用 `origin/ox150`，正式表单默认值是 `origin/CI_MASTER`。对照构建时应记录实际分支和提交。
+正式配置、内联脚本和经签名校验的基线产物备份位于 `.cache/jenkins-job-backups/compatibility-2026-12-28/`，目录权限为 700，文件权限为 600。ArrowOut iOS 最近一次成功构建使用 `origin/ox150`，正式表单默认值是 `origin/CI_MASTER`。对照构建时应记录实际分支和提交。
+
+## 新项目配置清单
+
+复制最接近的同平台作业配置，并登记作业名、工程目录、平台、节点、游戏仓库、凭据 ID 与默认分支。核对 Unity 编辑器版本及导出方法、Gradle 工具名或 CocoaPods 和 Xcode 签名设置。用首个成功导出确认产物路径、包标识和命名格式，再登记分发工具与通知地址、参数顺序和必要的覆盖项。iOS 兼容编排目前使用 ArrowOut 的 `AutoBuild.sh`、`proj.ios` 和 `ArrowCrush.ipa` 命名，新项目应核对这些接口后再接入。
 
 ## 新建或同步临时作业
 
@@ -35,6 +39,13 @@ new GroovyShell(loader, cfg).evaluate(
 
 本机共享库从只读 Git 镜像读取。现有的 Git SCM 检索器使用分支发现，测试标签指向的提交须同时能从 `jenkins-compatibility-test` 找到。保持 `main` 指向 Unity Build 现有版本。每轮候选使用新标签。
 
+## 控制器验收记录
+
+- 三个 `_Test` 作业的 #1 仅执行源码检出，均成功。Git Parameter 返回的分支数依次为 13、13、20，三个表单的默认分支均为 `origin/CI_MASTER`。
+- 使用原参数名向三个 `buildWithParameters` 入口提交，均收到 HTTP 201。重复初始化跳过构建，重复安装的 `config.xml` 内容和修改时间一致。
+- 三个默认场景的 SCM 检出记录均显示，游戏仓库提供 changelog 和轮询基线。共享库镜像只提供固定版本的库代码。三个验收作业均为手动触发。首轮成功构建的阶段名称和顺序分别与正式基线的 11、11、13 个阶段一致。
+- 正式安装包基线已校验。ArrowOut Android 为 `1.1.4 (1140)`，ArrowOut iOS 为 `1.1.1 (141)`，HexaSort Android 为 `1.5.7 (1574)`。
+
 ## 产物和交付核对
 
 - 在测试构建的 Artifacts 中检查 `compatibility-output/<编号>/packages/`、Unity 日志和 `delivery-calls.json`。工作区使用 Jenkins 的独立作业目录。
@@ -42,6 +53,27 @@ new GroovyShell(loader, cfg).evaluate(
 - iOS 调用来源分支的 `AutoBuild.sh`。测试工作区内的脚本副本将输出根目录改为测试目录，供同机并行保护正式导出。打开 `BUILD_APPSTORE` 时应产出 Ad Hoc 和 App Store 两个 IPA，并记录一次 TestFlight 调用。关闭时仅归档 Ad Hoc IPA。
 - HexaSort 的 Firebase 配置使用工作区 JSON。NAS 测试替身位于相同阶段。成功构建归档 `nas-upload-result.json`，模拟客户端失败时仍执行后续阶段，NAS 阶段显示 `FAILURE`，构建显示 `UNSTABLE`。
 - 交付核对以本机替身记录为依据。真实发布与正式切换须按[实施计划](jenkins-build-plan.md)继续验收。
+
+## 实际打包记录
+
+| 作业和场景 | 固定共享库 | 结果 |
+| --- | --- | --- |
+| [ArrowOut_Test #5](http://10.10.2.182:8080/job/ArrowOut_Test/5/) 默认参数 | `v0.6.0-test.3` | APK 与 AAB 为 `1.1.4 (1140)`，包标识、签名与正式基线一致。测试检出 `a79a1716`。 |
+| [ArrowOut_Test #6](http://10.10.2.182:8080/job/ArrowOut_Test/6/) 自定义版本和环境 | `v0.6.0-test.3` | APK 与 AAB 为 `2.0.7 (2097)`。前端输入 Prod、后台输入 Sandbox，产物记录为 Prod / Prod。签名校验通过。 |
+| [ArrowOut_Test #7](http://10.10.2.182:8080/job/ArrowOut_Test/7/) 固定基线对照 | `v0.6.0-test.4` | 与正式 #622 使用相同提交 `834e60a0`、表单参数和 Unity 版本。APK、AAB 为 `1.1.4 (1140)`，包标识和签名通过。 |
+| [ArrowOut_iOS_Test #3](http://10.10.2.182:8080/job/ArrowOut_iOS_Test/3/) `BUILD_APPSTORE=true` | `v0.6.0-test.3` | Ad Hoc 与 App Store IPA 为 `1.1.4 (3)`，签名和分发描述文件通过。测试检出 `a79a1716`，TestFlight 调用由工作区替身记录。 |
+| [ArrowOut_iOS_Test #4](http://10.10.2.182:8080/job/ArrowOut_iOS_Test/4/) `BUILD_APPSTORE=false` | `v0.6.0-test.3` | 只归档签名有效的 Ad Hoc IPA `1.1.4 (4)`，交付记录只有 Ad Hoc 的 FileTool 调用和通知测试记录。 |
+| [ArrowOut_iOS_Test #5](http://10.10.2.182:8080/job/ArrowOut_iOS_Test/5/) 固定基线对照 | `v0.6.0-test.4` | 与正式 #141 使用相同提交 `b158a79b`、表单参数、Unity 和 Xcode。Ad Hoc 与 App Store IPA 为 `1.1.1 (5)`，两类签名证书均与正式基线一致。 |
+| [HexaSort_Test #4](http://10.10.2.182:8080/job/HexaSort_Test/4/) 默认参数、NAS 成功 | `v0.6.0-test.4` | 源码 `27599c65` 与正式基线相同。APK、AAB 为 `1.5.7 (1574)`。Firebase JSON 指向测试工作区，NAS 结果的文件名、大小及 SHA-256 与 APK 一致。 |
+| [HexaSort_Test #5](http://10.10.2.182:8080/job/HexaSort_Test/5/) NAS 失败 | `v0.6.0-test.4` | 同一提交生成已签名 APK、AAB。NAS 阶段为 `FAILED`，构建为 `UNSTABLE`，后续两阶段继续成功。 |
+
+三套验收作业均已恢复为按表单所选分支检出、默认交付替身的 `v0.6.0-test.4` 入口。固定提交和 NAS 失败配置仅用于对应验收记录。
+
+## 切换前保留的核对项
+
+- HexaSort 兼容入口把 Firebase 符号配置中的路径展开为实际工程目录。正式脚本快照中的 `{PROJECT_NAME}` 缺少变量前缀。验收已确认工作区存在导出的符号目录。
+- 当前 Android 入口在 `GetSize` 显式检查产物存在。旧脚本通过后续复制操作发现缺包。缺包时构建均会失败，报告失败的阶段有差异。
+- TestFlight 等外部交付采用本地测试替身。Xcode 在一轮 App Store 导出时提示 Apple 会话过期，但本地归档、签名和分发描述文件核验均成功。实际上传仍需使用正式环境验证。
 
 ## 正式配置核对和回滚
 
