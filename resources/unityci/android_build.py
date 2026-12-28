@@ -18,7 +18,7 @@ class AndroidBuild:
         self.request = json.loads(args.input.read_text(encoding="utf-8"))
         config = self.request["config"]
         self.android = config["android"]
-        self.profile = self.android["profiles"][self.request["profile"]]
+        self.profile = self.request.get("profileOptions", self.android["profiles"][self.request["profile"]])
         self.project = checked_path(args.source.resolve(), config["source"]["projectPath"])
         self.output = args.output.resolve()
         self.logs = self.output / "logs"
@@ -204,6 +204,9 @@ class AndroidBuild:
             "packageId": expected[0],
             "versionName": name,
             "versionCode": int(code),
+            "description": self.request.get("description", ""),
+            "appEnvironmentOverride": self.profile.get("appEnvironment") if self.profile["override"] else None,
+            "networkEnvironmentOverride": self.profile.get("networkEnvironment") if self.profile["override"] else None,
             "artifacts": [
                 {"file": path.name, "bytes": path.stat().st_size, "sha256": sha256(path)}
                 for path in archived

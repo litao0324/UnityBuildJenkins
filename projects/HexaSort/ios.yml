@@ -17,6 +17,10 @@ ios:
   configuration: Release
   infoPlist: Info.plist
   bundleId: com.hexa.sort.puzzle.stack.color.game.ios
+  form:
+    versionName: "1.0.0"
+    environments: [Sandbox, Prod]
+    buildAppStore: true
   profiles:
     source:
       override: false

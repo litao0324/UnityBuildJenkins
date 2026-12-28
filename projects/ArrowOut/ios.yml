@@ -17,6 +17,10 @@ ios:
   configuration: Release
   infoPlist: Info.plist
   bundleId: arrow.out.cube.go.eacape.brain.puzzle.ios
+  form:
+    versionName: "1.0.0"
+    environments: [Sandbox, Prod]
+    buildAppStore: true
   profiles:
     source:
       override: false

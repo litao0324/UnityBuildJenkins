@@ -18,7 +18,11 @@ class IOSBuild:
         self.request = json.loads(args.input.read_text(encoding="utf-8"))
         config = self.request["config"]
         self.ios = config["ios"]
-        self.profile = self.ios["profiles"][self.request["profile"]]
+        self.profile = self.request.get("profileOptions", self.ios["profiles"][self.request["profile"]])
+        self.exports = {
+            name: self.ios["profiles"][name]
+            for name in self.request.get("exportProfiles", [self.request["profile"]])
+        }
         self.project = checked_path(args.source.resolve(), config["source"]["projectPath"])
         self.output = args.output.resolve()
         self.logs = self.output / "logs"
@@ -30,8 +34,6 @@ class IOSBuild:
             raise ValueError("ios.exportPath must be a dedicated subdirectory")
         self.workspace = checked_path(self.export, self.ios["workspace"])
         self.info_plist = checked_path(self.export, self.ios["infoPlist"])
-        self.export_options = checked_path(self.project, self.profile["exportOptions"])
-        self.staged_export_options = self.work / "ExportOptions.plist"
         self.pod = Path(self.ios["podPath"])
         self.unity_version = read_field(
             (self.project / "ProjectSettings/ProjectVersion.txt").read_text(encoding="utf-8"),
@@ -48,8 +50,8 @@ class IOSBuild:
         name = self.request["versionName"]
         code = self.request["versionCode"]
         if self.profile["override"]:
-            if not name or not code:
-                raise ValueError("This profile needs VERSION_NAME and VERSION_CODE")
+            if not name:
+                raise ValueError("Version override needs VERSION_NAME")
         else:
             if name:
                 raise ValueError("VERSION_NAME requires a profile with override: true")
@@ -77,18 +79,21 @@ class IOSBuild:
                 raise ValueError(f"Missing executable: {executable}")
         if not (self.editor / "PlaybackEngines/iOSSupport").is_dir():
             raise ValueError(f"Missing iOS Build Support for Unity {self.unity_version}")
-        options = plistlib.loads(self.export_options.read_bytes())
-        if options.get("destination", "export") != "export":
-            raise ValueError("The selected ExportOptions.plist must export locally")
-        if options.get("method") != self.profile["exportMethod"]:
-            raise ValueError("The selected ExportOptions.plist has a different export method")
-        # Keep Xcode's export consistent with the archive without changing the project's plist.
-        options["manageAppVersionAndBuildNumber"] = False
         self.work.mkdir(parents=True, exist_ok=True)
-        self.staged_export_options.write_bytes(plistlib.dumps(options, sort_keys=False))
+        for name, profile in self.exports.items():
+            source = checked_path(self.project, profile["exportOptions"])
+            options = plistlib.loads(source.read_bytes())
+            if options.get("destination", "export") != "export":
+                raise ValueError(f"{source.name} must export locally")
+            if options.get("method") != profile["exportMethod"]:
+                raise ValueError(f"{source.name} has a different export method")
+            # Keep Xcode's export consistent with the archive without changing the project's plist.
+            options["manageAppVersionAndBuildNumber"] = False
+            (self.work / f"ExportOptions-{name}.plist").write_bytes(plistlib.dumps(options, sort_keys=False))
         if self.ios.get("librarySeed"):
             copy_library_seed(self.project, self.unity_version, self.ios["librarySeed"])
-        print(f"Unity {self.unity_version}; Xcode export method {self.profile['exportMethod']}", flush=True)
+        methods = ", ".join(profile["exportMethod"] for profile in self.exports.values())
+        print(f"Unity {self.unity_version}; Xcode export methods {methods}", flush=True)
 
     def export_project(self):
         name, code = self.expected_version()
@@ -120,46 +125,54 @@ class IOSBuild:
             "-destination", "generic/platform=iOS", "-archivePath", self.archive,
             "-derivedDataPath", self.work / "DerivedData",
         ], "xcode-archive.log", self.export)
-        self.run_logged([
-            "/usr/bin/xcodebuild", "-exportArchive", "-archivePath", self.archive,
-            "-exportPath", self.ipa_dir, "-exportOptionsPlist", self.staged_export_options,
-        ], "xcode-export.log", self.export)
+        self.ipa_dir.mkdir(parents=True, exist_ok=True)
+        for name in self.exports:
+            self.run_logged([
+                "/usr/bin/xcodebuild", "-exportArchive", "-archivePath", self.archive,
+                "-exportPath", self.ipa_dir / name, "-exportOptionsPlist", self.work / f"ExportOptions-{name}.plist",
+            ], f"xcode-export-{name}.log", self.export)
 
-    def collect(self):
-        ipas = [path for path in self.ipa_dir.glob("*.ipa") if path.is_file() and path.stat().st_size]
+    def verify_ipa(self, profile, expected):
+        ipas = [path for path in (self.ipa_dir / profile).glob("*.ipa") if path.is_file() and path.stat().st_size]
         if len(ipas) != 1:
-            raise ValueError(f"Expected one nonempty IPA, found {len(ipas)}")
-        unpacked = self.work / "verify"
-        self.run_logged(["/usr/bin/ditto", "-x", "-k", ipas[0], unpacked], "ipa-unpack.log", self.work)
+            raise ValueError(f"Expected one nonempty IPA for {profile}, found {len(ipas)}")
+        unpacked = self.work / f"verify-{profile}"
+        self.run_logged(["/usr/bin/ditto", "-x", "-k", ipas[0], unpacked], f"ipa-unpack-{profile}.log", self.work)
         apps = [path for path in (unpacked / "Payload").glob("*.app") if path.is_dir()]
         if len(apps) != 1:
             raise ValueError(f"Expected one app inside the IPA, found {len(apps)}")
         self.run_logged([
             "/usr/bin/codesign", "--verify", "--deep", "--strict", "--verbose=2", apps[0],
-        ], "codesign.log", self.work)
+        ], f"codesign-{profile}.log", self.work)
         info = plistlib.loads((apps[0] / "Info.plist").read_bytes())
-        name, code = self.expected_version()
-        expected = (self.ios["bundleId"], name, code)
         actual = tuple(str(info[key]) for key in (
             "CFBundleIdentifier", "CFBundleShortVersionString", "CFBundleVersion",
         ))
         if actual != expected:
             raise ValueError(f"IPA metadata mismatch: expected {expected}, found {actual}")
+        return ipas[0]
 
+    def collect(self):
+        name, code = self.expected_version()
+        expected = (self.ios["bundleId"], name, code)
+        packages = [(self.verify_ipa(key, expected), value["exportMethod"]) for key, value in self.exports.items()]
         self.output.mkdir(parents=True, exist_ok=True)
-        ipa = self.output / ipas[0].name
-        shutil.copy2(ipas[0], ipa)
-        archived = [ipa]
+        archived = []
+        for path, method in packages:
+            destination = self.output / (f"{path.stem}-{method}.ipa" if len(packages) > 1 else path.name)
+            shutil.copy2(path, destination)
+            archived.append((destination, method))
         symbols = self.archive / "dSYMs"
         if symbols.is_dir() and any(symbols.iterdir()):
             zip_path = self.output / "symbols.zip"
             subprocess.run(["/usr/bin/ditto", "-c", "-k", "--keepParent", symbols, zip_path], check=True)
-            archived.append(zip_path)
+            archived.append((zip_path, None))
         manifest = {
             "project": self.request["config"]["project"],
             "platform": "ios",
             "profile": self.request["profile"],
             "exportMethod": self.profile["exportMethod"],
+            "exportMethods": [method for _, method in packages],
             "sourceRef": self.request["ref"],
             "sourceCommit": self.request["commit"],
             "pipelineCommit": self.request["pipelineCommit"],
@@ -170,9 +183,12 @@ class IOSBuild:
             "bundleId": expected[0],
             "versionName": name,
             "versionCode": int(code),
+            "appEnvironmentOverride": self.profile.get("appEnvironment") if self.profile["override"] else None,
+            "networkEnvironmentOverride": self.profile.get("networkEnvironment") if self.profile["override"] else None,
             "artifacts": [
-                {"file": path.name, "bytes": path.stat().st_size, "sha256": sha256(path)}
-                for path in archived
+                {"file": path.name, "bytes": path.stat().st_size, "sha256": sha256(path),
+                 **({"exportMethod": method} if method else {})}
+                for path, method in archived
             ],
         }
         (self.output / "manifest.json").write_text(
