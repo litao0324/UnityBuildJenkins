@@ -127,7 +127,7 @@ private void buildAndroid(Map spec, Map build) {
     }
     stage('Get VersionName') {
         dir(spec.project) {
-            List lines = readFile('proj.android/launcher/build.gradle').readLines()*.trim()
+            List lines = readFile('proj.android/launcher/build.gradle').readLines().collect { it.trim() }
             String version = lines.find { it.startsWith('versionName ') }
             String code = lines.find { it.startsWith('versionCode ') }
             if (!version || !code) {
