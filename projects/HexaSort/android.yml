@@ -1,0 +1,28 @@
+project: HexaSort
+source:
+  url: git@github.com:KKMobile/HexaSort.git
+  credentialsId: MavericksCI
+  ref: refs/heads/CI_MASTER
+  projectPath: HexaSort
+android:
+  unityMethod: BuildExportor.ExportAndroid
+  exportPath: proj.android
+  librarySeed:
+    unityVersion: "2022.3.62f2"
+    path: ~/Documents/JenkinsBuild/.cache/HexaSort/2022.3.62f2/Library
+  gradleTool: gradle813
+  compileSdk: 36
+  buildTools: "35.0.0"
+  packageId: com.hexa.sort.puzzle.stack.color.game
+  gradleTasks: [assembleRelease, bundleRelease]
+  outputs:
+    apk: launcher/build/outputs/apk/release/*.apk
+    aab: launcher/build/outputs/bundle/release/*.aab
+  symbolsPath: unityLibrary/symbols
+  profiles:
+    source:
+      override: false
+    sandbox:
+      override: true
+      appEnvironment: Sandbox
+      networkEnvironment: Sandbox
