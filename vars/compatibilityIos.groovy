@@ -1,5 +1,8 @@
-void disableTestSymbolUploads(Map ios, String outputPath) {
-    String script = "${outputPath}/disable-ios-symbol-uploads.rb"
+void prepareSymbolPhases(Map ios, Map build) {
+    if (build.test != true) {
+        return
+    }
+    String script = "${build.outputPath}/disable-ios-symbol-uploads.rb"
     writeFile(file: script, text: libraryResource('unityci/compatibility/disable-ios-symbol-uploads.rb'))
     withEnv(["COMPAT_RUBY=${ios.ruby}", "COMPAT_SYMBOL_SCRIPT=${script}", "COMPAT_XCODE_PROJECT=${ios.xcodeProject}",
              "COMPAT_SYMBOL_PHASES=${ios.testDisabledSymbolPhases.join('\n')}"]) {

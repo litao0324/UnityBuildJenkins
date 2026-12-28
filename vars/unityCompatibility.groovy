@@ -205,9 +205,7 @@ private void buildIos(Map spec, Map build) {
             withEnv(["COMPAT_POD=${spec.ios.pod}", 'LANG=en_US.UTF-8']) {
                 sh '"$COMPAT_POD" install'
             }
-            if (build.test) {
-                compatibilityIos.disableTestSymbolUploads(spec.ios, build.outputPath)
-            }
+            compatibilityIos.prepareSymbolPhases(spec.ios, build)
         }
     }
     compatibilityIos.packageProject(spec, build)
