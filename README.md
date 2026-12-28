@@ -23,11 +23,11 @@ Unity Build 使用 main 分支上的 Jenkinsfile.unity。仓库、默认分支�
 | HexaSort | ios | source、sandbox、app-store |
 | ArrowOut | ios | source、sandbox、app-store |
 
-1. 在 Jenkins 点 Build with Parameters，选择 PROJECT 和 PLATFORM。
-2. 打开本次构建的 Input，选择该项目的 PROFILE 和 Git 分支。REF 可手动填分支、标签或提交 SHA，优先于分支下拉。分支列表来自所选工程的仓库。
-3. 需要自定义版本和环境时，勾选 IS_CUSTOM_VERSION 并填写版本和环境。sandbox 自动开启覆盖，并固定使用 Sandbox。iOS 构建号留空时沿用源码。
-4. Android 可以填写 DESCRIBE，备注随 manifest.json 归档。iOS 的 BUILD_APPSTORE 默认开启，Ad Hoc 预设会同时导出 App Store IPA。选择 app-store 预设则只导出 App Store IPA。两种 IPA 仅在 Jenkins 归档。
-5. 点开始打包。等待填表期间不占用构建节点。统一任务串行执行，构建标题显示工程、平台和 PROFILE。
+1. 在 Jenkins 点 Build with Parameters，在同一页选择 PROJECT、PLATFORM 和 PROFILE。
+2. REMOTE_BRANCH_NAME 留空使用项目默认分支。REF 可手动填分支、标签或提交 SHA，优先于 REMOTE_BRANCH_NAME。
+3. 需要自定义版本和环境时，勾选 IS_CUSTOM_VERSION。版本留空使用项目配置的覆盖默认值。sandbox 自动开启覆盖，并固定使用 Sandbox。iOS 构建号留空时沿用源码。
+4. DESCRIBE 仅在 Android 生效，备注随 manifest.json 归档。BUILD_APPSTORE 仅在 iOS 生效，默认开启，Ad Hoc 预设会同时导出 App Store IPA。选择 app-store 预设则只导出 App Store IPA。两种 IPA 仅在 Jenkins 归档。
+5. 点 Build 开始打包。统一任务串行执行，构建标题显示工程、平台和 PROFILE。
 
 任务在检出游戏源码前核对选择。新增工程或平台时，在 Jenkinsfile.unity 登记项目配置路径，并参考同平台配置填写源码、表单默认值和可用预设。
 

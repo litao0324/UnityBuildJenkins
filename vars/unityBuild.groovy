@@ -20,6 +20,23 @@ def call(Map settings) {
         parameters {
             choice(name: 'PROJECT', choices: projectChoices, description: '选择要打包的 Unity 工程。')
             choice(name: 'PLATFORM', choices: platformChoices, description: '选择平台。ArrowOut 当前接入 iOS。')
+            choice(name: 'PROFILE', choices: ['source', 'sandbox', 'app-store'],
+                   description: 'source 使用项目默认设置。sandbox 固定 Sandbox。app-store 仅适用于 iOS。')
+            string(name: 'REMOTE_BRANCH_NAME', defaultValue: '',
+                   description: '游戏源码分支。留空由工程配置决定。HexaSort 默认 CI_MASTER，ArrowOut iOS 默认 ox150。')
+            string(name: 'REF', defaultValue: '',
+                   description: '可填分支、完整 Git tag ref 或提交 SHA，优先于 REMOTE_BRANCH_NAME。')
+            booleanParam(name: 'IS_CUSTOM_VERSION', defaultValue: false,
+                         description: '勾选后覆盖源码中的版本和环境。sandbox 会自动覆盖。')
+            string(name: 'VERSION_NAME', defaultValue: '',
+                   description: '开启覆盖后使用。留空使用项目表单默认值。')
+            string(name: 'VERSION_CODE', defaultValue: '',
+                   description: 'Android 覆盖时留空使用项目默认值。iOS 留空沿用源码构建号。')
+            choice(name: 'ENV_NAME', choices: ['Sandbox', 'Prod'], description: '包体环境，开启覆盖时生效。')
+            choice(name: 'NET_ENV_NAME', choices: ['Sandbox', 'Prod'], description: '网络环境，开启覆盖时生效。')
+            text(name: 'DESCRIBE', defaultValue: '', description: '仅 Android 生效。构建备注随清单归档。')
+            booleanParam(name: 'BUILD_APPSTORE', defaultValue: true,
+                         description: '仅 iOS 生效。在 Ad Hoc 之外额外导出 App Store IPA，归档到 Jenkins。')
         }
 
         stages {
@@ -50,29 +67,13 @@ def call(Map settings) {
                                     !context.config.source?.ref || !platformConfig?.profiles) {
                                     error("工程配置缺少 source 或 ${platform} 构建配置")
                                 }
-                                context.branches = projectBranches(context.config.source)
                             } finally {
                                 deleteDir()
                             }
                         }
                         context.platform = platform
-                        currentBuild.displayName = "#${env.BUILD_NUMBER} ${context.config.project} / ${platform}"
-                    }
-                }
-            }
-
-            stage('Choose project parameters') {
-                steps {
-                    script {
-                        Map platformConfig = context.config[context.platform]
-                        Map selection = input(
-                            id: 'unity-build-options',
-                            message: "填写 ${context.config.project} / ${context.platform} 构建参数",
-                            ok: '开始打包',
-                            parameters: projectParameters(context.platform, platformConfig, context.branches)
-                        )
-                        request = buildRequest(context, selection)
-                        currentBuild.displayName = "#${env.BUILD_NUMBER} ${context.config.project} / ${context.platform} / ${request.profile}"
+                        request = buildRequest(context, params)
+                        currentBuild.displayName = "#${env.BUILD_NUMBER} ${context.config.project} / ${platform} / ${request.profile}"
                     }
                 }
             }
@@ -130,63 +131,12 @@ def call(Map settings) {
     }
 }
 
-private List<String> projectBranches(Map source) {
-    String remoteRefs = ''
-    withEnv(["UNITY_CI_GIT_URL=${source.url}"]) {
-        if (source.credentialsId && (source.url.startsWith('ssh://') || source.url.startsWith('git@'))) {
-            sshagent(credentials: [source.credentialsId]) {
-                remoteRefs = readRemoteBranches()
-            }
-        } else if (!source.credentialsId) {
-            remoteRefs = readRemoteBranches()
-        }
-    }
-    List<String> branches = remoteRefs.readLines().collect { it.split('\t', 2).last() }
-        .findAll { it.startsWith('refs/heads/') }.sort()
-    return ([source.ref] + branches).unique()
-}
-
-private String readRemoteBranches() {
-    sh(label: 'List project branches', returnStdout: true, script: '''
-        set +x
-        export GIT_TERMINAL_PROMPT=0
-        export GIT_SSH_COMMAND='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=2'
-        git ls-remote --heads -- "$UNITY_CI_GIT_URL" || true
-    ''')
-}
-
-private List projectParameters(String platform, Map config, List<String> branches) {
-    Map form = config.form ?: [:]
-    List<String> environments = form.environments ?: ['Sandbox', 'Prod']
-    List<String> profiles = config.profiles.keySet().toList()
-    List fields = [
-        choice(name: 'PROFILE', choices: profiles, description: '构建预设。sandbox 固定使用 Sandbox 环境。'),
-        choice(name: 'REMOTE_BRANCH_NAME', choices: branches, description: '选择项目 Git 分支。'),
-        string(name: 'REF', defaultValue: '', description: '可手动指定分支、标签或提交 SHA，优先于上方分支。'),
-        booleanParam(name: 'IS_CUSTOM_VERSION', defaultValue: false,
-                     description: '覆盖源码中的版本和环境。sandbox 会自动覆盖。'),
-        string(name: 'VERSION_NAME', defaultValue: form.versionName ?: '1.0.0',
-               description: '开启版本覆盖时使用的版本名。'),
-        string(name: 'VERSION_CODE', defaultValue: form.versionCode ?: '',
-               description: platform == 'android' ? '开启版本覆盖时使用的版本号。' : '可选构建号，留空沿用源码中的 iOS 构建号。'),
-        choice(name: 'ENV_NAME', choices: environments, description: '包体环境。开启版本覆盖时生效。'),
-        choice(name: 'NET_ENV_NAME', choices: environments, description: '网络环境。开启版本覆盖时生效。')
-    ]
-    if (platform == 'android') {
-        fields.add(text(name: 'DESCRIBE', defaultValue: '', description: '构建备注，随构建清单归档。'))
-    }
-    if (platform == 'ios' && config.profiles.containsKey('app-store')) {
-        fields.add(booleanParam(name: 'BUILD_APPSTORE', defaultValue: form.buildAppStore == true,
-                                description: '在 Ad Hoc 之外额外导出 App Store IPA。只归档到 Jenkins。'))
-    }
-    return fields
-}
-
 private Map buildRequest(Map context, Map selection) {
     String platform = context.platform
     Map config = context.config
     Map platformConfig = config[platform]
-    String profile = selection.PROFILE
+    Map form = platformConfig.form ?: [:]
+    String profile = selection.PROFILE ?: 'source'
     Map preset = platformConfig.profiles[profile]
     if (!preset) {
         error("${config.project} / ${platform} 未配置 PROFILE：${profile}")
@@ -196,25 +146,35 @@ private Map buildRequest(Map context, Map selection) {
     if (override) {
         profileOptions.appEnvironment = preset.appEnvironment ?: selection.ENV_NAME
         profileOptions.networkEnvironment = preset.networkEnvironment ?: selection.NET_ENV_NAME
-        if (platformConfig.form?.productionAppUsesProductionNetwork && profileOptions.appEnvironment == 'Prod') {
+        List<String> allowedEnvironments = form.environments ?: ['Sandbox', 'Prod']
+        if (!(profileOptions.appEnvironment in allowedEnvironments) ||
+            !(profileOptions.networkEnvironment in allowedEnvironments)) {
+            error("${config.project} / ${platform} 不支持所选环境")
+        }
+        if (form.productionAppUsesProductionNetwork && profileOptions.appEnvironment == 'Prod') {
             profileOptions.networkEnvironment = 'Prod'
         }
     }
     List<String> exportProfiles = [profile]
-    if (platform == 'ios' && selection.BUILD_APPSTORE == true && profile != 'app-store' &&
+    boolean buildAppStore = selection.containsKey('BUILD_APPSTORE') ? selection.BUILD_APPSTORE == true : form.buildAppStore == true
+    if (platform == 'ios' && buildAppStore && profile != 'app-store' &&
         platformConfig.profiles.containsKey('app-store')) {
         exportProfiles.add('app-store')
     }
+    String versionCode = selection.VERSION_CODE?.trim() ?: ''
+    if (platform == 'android') {
+        versionCode = override ? (versionCode ?: form.versionCode ?: '') : ''
+    }
     return [
         config: config,
-        ref: selection.REF?.trim() ?: selection.REMOTE_BRANCH_NAME,
+        ref: selection.REF?.trim() ?: selection.REMOTE_BRANCH_NAME?.trim() ?: config.source.ref,
         pipelineCommit: context.pipelineCommit,
         buildNumber: env.BUILD_NUMBER,
         profile: profile,
         profileOptions: profileOptions,
-        versionName: override ? (selection.VERSION_NAME?.trim() ?: '') : '',
-        versionCode: (override || platform == 'ios') ? (selection.VERSION_CODE?.trim() ?: '') : '',
-        description: selection.DESCRIBE?.trim() ?: '',
+        versionName: override ? (selection.VERSION_NAME?.trim() ?: form.versionName ?: '') : '',
+        versionCode: versionCode,
+        description: platform == 'android' ? (selection.DESCRIBE?.trim() ?: '') : '',
         exportProfiles: exportProfiles
     ]
 }
