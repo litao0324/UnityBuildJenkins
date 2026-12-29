@@ -1,20 +1,21 @@
 void archivePackages(Map spec, Map build, Map packages) {
-    if (build.test || spec.archive) {
+    if (build.isolated || spec.archive) {
         packages.each { name, path ->
             withEnv(["COMPAT_PACKAGE=${path}", "COMPAT_COPY=${build.outputPath}/packages/${name}"]) {
                 sh 'mkdir -p "$(dirname "$COMPAT_COPY")" && cp "$COMPAT_PACKAGE" "$COMPAT_COPY"'
             }
         }
-        if (!build.test) {
+        if (!build.isolated) {
             archiveArtifacts(artifacts: "${build.output}/packages/*")
         }
     }
 }
 
 void file(Map spec, Map build, String path) {
+    boolean recordOnly = recordDelivery(build)
     List arguments = [path, spec.project, build.branch, build.environment,
         spec.platform == 'ios' ? 'iOS' : 'Android', build.version, build.code]
-    if (build.test) {
+    if (recordOnly) {
         record(build, 'FileTool', arguments)
         return
     }
@@ -25,7 +26,7 @@ void file(Map spec, Map build, String path) {
 }
 
 void testFlight(Map spec, Map build, String path) {
-    if (build.test) {
+    if (recordDelivery(build)) {
         record(build, 'TestFlight', [path, spec.ios.appId, spec.ios.bundleId, build.version, build.code], [executable: spec.ios.uploadTool])
         return
     }
@@ -37,12 +38,13 @@ void testFlight(Map spec, Map build, String path) {
 }
 
 void firebase(Map spec, Map build) {
+    boolean recordOnly = recordDelivery(build)
     String symbols = "${build.projectPath}/proj.android/unityLibrary/symbols"
     if (!fileExists(symbols)) {
         error('未找到 Android 符号目录')
     }
-    String configFile = build.test ? "${build.output}/firebase-symbols.json" : "${env.HOME}/Desktop/AutoUploadSymbol/config.json"
-    Map config = build.test ? [fixture: [ProduceName: spec.project, SymbolPath: '']] :
+    String configFile = recordOnly ? "${build.output}/firebase-symbols.json" : "${env.HOME}/Desktop/AutoUploadSymbol/config.json"
+    Map config = recordOnly ? [fixture: [ProduceName: spec.project, SymbolPath: '']] :
         readJSON(file: configFile, returnPojo: true)
     def item = config.find { key, value -> value.ProduceName == spec.project }
     if (!item) {
@@ -53,7 +55,7 @@ void firebase(Map spec, Map build) {
 }
 
 String nas(Map spec, Map build, String apk) {
-    if (build.test) {
+    if (recordDelivery(build)) {
         record(build, 'NAS', [apk, spec.project, build.branch, build.environment, 'Android', build.version, build.code, env.BUILD_ID])
         if (build.nasFailure) {
             sh(script: 'exit 23', label: '模拟 NAS 客户端失败')
@@ -81,10 +83,11 @@ String nas(Map spec, Map build, String apk) {
 }
 
 void notify(Map spec, Map build) {
+    boolean recordOnly = recordDelivery(build)
     String platform = spec.platform == 'ios' ? 'iOS' : 'Android'
     String bundleId = spec.ios?.bundleId ?: ''
     String route = "${spec.project}@${build.branch}@${build.environment}@${platform}@${build.version}@${build.code}@${build.packageName}@@${bundleId}@${build.changes}"
-    if (build.test) {
+    if (recordOnly) {
         record(build, 'Notification', [route, spec.delivery.nas.enabled ? 'link_labels=1' : ''])
         return
     }
@@ -99,6 +102,16 @@ void notify(Map spec, Map build) {
             curl "$@" --get --data-urlencode 'route@notification-route.txt' "$COMPAT_INFORM"
         '''
     }
+}
+
+private boolean recordDelivery(Map build) {
+    if (build.isolated && build.deliveryMode == 'record') {
+        return true
+    }
+    if (build.isolated || build.deliveryMode != 'live') {
+        error('当前执行模式禁止外部交付')
+    }
+    return false
 }
 
 private List packageEnv(Map spec, Map build, String path) {

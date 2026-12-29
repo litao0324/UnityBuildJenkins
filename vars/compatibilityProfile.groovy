@@ -1,4 +1,29 @@
-Map resolve(Map job) {
+Map loadJob(String id) {
+    if (!(id ==~ /[a-z][a-z0-9-]+/)) {
+        error('无效的兼容作业配置名')
+    }
+    Map job = readYaml(text: libraryResource("unityci/compatibility/jobs/${id}.yml"))
+    if (!job.containsKey('extends')) {
+        return resolve(job)
+    }
+
+    String parentId = job.extends
+    if (parentId + '-test' != id || !(parentId ==~ /[a-z][a-z0-9-]+/) ||
+        !['extends', 'profile', 'librarySeed'].containsAll(job.keySet())) {
+        error("无效的测试作业配置: ${id}")
+    }
+    Map parent = readYaml(text: libraryResource("unityci/compatibility/jobs/${parentId}.yml"))
+    if (parent.containsKey('extends')) {
+        error("测试作业必须直接继承项目配置: ${id}")
+    }
+    Map spec = resolve(parent + job, parent)
+    if (spec.execution != 'isolated') {
+        error("测试作业必须使用隔离 profile: ${id}")
+    }
+    return spec
+}
+
+Map resolve(Map job, Map parent = [:]) {
     Map profiles = readYaml(text: libraryResource('unityci/compatibility/profiles.yml'))
     Map profile = profiles[job.profile]
     if (!profile || profile.platform != job.platform) {
@@ -6,9 +31,27 @@ Map resolve(Map job) {
     }
 
     Map spec = [archive: false] + profile + job
+    spec.execution = profile.execution ?: 'standard'
+    spec.deliveryMode = profile.deliveryMode ?: 'live'
     spec.allowAppStore = profile.allowAppStore == true
-    spec.notification = [enabled: false] + (profile.notification ?: [:]) + (job.notification ?: [:])
-    spec.delivery = resolveDelivery(job, profile)
+    if (!((spec.execution == 'standard' && spec.deliveryMode == 'live') ||
+          (spec.execution == 'isolated' && spec.deliveryMode in ['skip', 'record']))) {
+        error("作业 ${job.job} 的执行模式与交付模式不兼容")
+    }
+    if (spec.deliveryMode == 'skip') {
+        spec.notification = [enabled: false]
+        spec.delivery = resolveDelivery([job: job.job, platform: job.platform], [:])
+    } else {
+        Map deliveryProfile = profile
+        if (spec.deliveryMode == 'record') {
+            deliveryProfile = profiles[parent.profile]
+            if (!deliveryProfile || deliveryProfile.platform != job.platform || deliveryProfile.execution) {
+                error('交付记录 profile 必须继承同平台的正式项目配置')
+            }
+        }
+        spec.notification = [enabled: false] + (deliveryProfile.notification ?: [:]) + (job.notification ?: [:])
+        spec.delivery = resolveDelivery(job, deliveryProfile)
+    }
 
     if (!(spec.archive instanceof Boolean) || !(spec.notification.enabled instanceof Boolean)) {
         error('archive 和 notification.enabled 必须为布尔值')

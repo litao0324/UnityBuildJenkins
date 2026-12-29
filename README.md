@@ -20,6 +20,8 @@
 - [作业和参数配置](resources/unityci/compatibility/)声明游戏仓库、凭据 ID、默认分支、Unity 版本和项目交付信息。iOS 共用默认值在 [ios.yml](resources/unityci/compatibility/ios.yml)。
 - [profiles.yml](resources/unityci/compatibility/profiles.yml) 定义组合。作业 YAML 的 `profile` 选择组合，`delivery` 可按渠道覆盖配置。表单参数仍通过 `parameters.order` 和 `parameters.overrides` 配置。
 - `android-build-only` 归档 APK 和 AAB。`android-internal` 另启用 FileTool、NAS 和通知，ArrowOut 关闭 NAS，HexaSort 启用 Firebase 符号配置。`ios-adhoc` 构建和分发 Ad Hoc。`ios-release` 还可通过 `BUILD_APPSTORE` 构建 App Store IPA 并调用 TestFlight。
+- 现有 `_Test` 作业的入口引用对应的 `jobs/<项目>-<平台>-test.yml`。该配置继承项目配置，再选 `android-test` 或 `ios-test`，启用隔离打包和归档，关闭外部交付与通知。iOS 保留 `BUILD_APPSTORE`，并在用于测试的 Xcode 工程里跳过符号上传。
+- 需要记录交付调用时，可以在验收分支的测试作业配置选用 `android-delivery-test` 或 `ios-delivery-test`，在隔离工作区归档测试替身的调用参数。
 - [共享入口](vars/unityCompatibility.groovy)执行源码检出和构建阶段。[iOS 打包逻辑](vars/compatibilityIos.groovy)从项目配置读取打包模式和 IPA 文件名。
 - 构建节点需要 Git、对应版本的 Unity 和平台支持模块。Android 使用 Jenkins 的 Gradle 工具及 JDK 17，iOS 使用 Xcode、CocoaPods 和本机签名配置。
 - 本机镜像位于 `~/.jenkins/pipeline-git/JenkinsBuild.git`。修改测试入口后，更新镜像的 `jenkins-compatibility-test`，并将 Jenkinsfile 中引用的新共享库标签一并发布。

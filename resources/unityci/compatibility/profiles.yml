@@ -33,3 +33,29 @@ ios-release:
       enabled: true
   notification:
     enabled: true
+
+android-test:
+  platform: android
+  execution: isolated
+  deliveryMode: skip
+  archive: true
+
+ios-test:
+  platform: ios
+  execution: isolated
+  deliveryMode: skip
+  archive: true
+  allowAppStore: true
+
+android-delivery-test:
+  platform: android
+  execution: isolated
+  deliveryMode: record
+  archive: true
+
+ios-delivery-test:
+  platform: ios
+  execution: isolated
+  deliveryMode: record
+  archive: true
+  allowAppStore: true

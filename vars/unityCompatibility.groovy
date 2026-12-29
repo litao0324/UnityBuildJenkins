@@ -1,19 +1,20 @@
 def call(Map entry) {
-    String id = entry.job
-    if (!(id ==~ /[a-z][a-z0-9-]+/)) {
-        error('无效的兼容作业配置名')
+    if (!['job', 'revision', 'nasFailure'].containsAll(entry.keySet())) {
+        error('兼容作业入口仅接受 job、revision 和 nasFailure')
     }
-    Map spec = readYaml(text: libraryResource("unityci/compatibility/jobs/${id}.yml"))
-    boolean test = entry.test == true
-    String expectedJob = spec.job + (test ? '_Test' : '')
-    if (env.JOB_NAME != expectedJob || (!test && (entry.librarySeed || entry.revision || entry.nasFailure))) {
+    Map spec = compatibilityProfile.loadJob(entry.job)
+    boolean isolated = spec.execution == 'isolated'
+    String expectedJob = spec.job + (isolated ? '_Test' : '')
+    if (env.JOB_NAME != expectedJob || (!isolated && entry.revision)) {
         error("此入口仅可由 ${expectedJob} 使用")
     }
-
-    spec = compatibilityProfile.resolve(spec)
+    if (entry.nasFailure && (spec.deliveryMode != 'record' || !spec.delivery.nas.enabled)) {
+        error('NAS 故障模拟需要启用 NAS 的交付记录 profile')
+    }
 
     Map build = [
-        test: test,
+        isolated: isolated,
+        deliveryMode: spec.deliveryMode,
         nasFailure: entry.nasFailure == true,
         branch: (params.REMOTE_BRANCH_NAME ?: spec.source.defaultBranch).replaceFirst('^origin/', ''),
         version: params.VERSION_NAME,
@@ -39,9 +40,9 @@ def call(Map entry) {
                     error('无效的源码分支或提交')
                 }
                 echo "分支 ${build.branch}，构建 ${env.BUILD_ID}"
-                echo "管线 profile: ${spec.profile}"
+                echo "管线 profile: ${spec.profile}，执行模式: ${spec.execution}，交付模式: ${spec.deliveryMode}"
                 echo "前端环境 ${build.environment}，后台环境 ${build.network}"
-                if (test) {
+                if (isolated) {
                     dir(build.output) { deleteDir() }
                 }
             }
@@ -49,8 +50,8 @@ def call(Map entry) {
                 timeout(time: spec.source.timeout, unit: 'MINUTES') {
                     build.commit = checkoutSource(spec.source, build.branch, entry.revision)
                 }
-                if (test && entry.librarySeed) {
-                    withEnv(["COMPAT_SEED=${entry.librarySeed}", "COMPAT_LIBRARY=${build.projectPath}/Library"]) {
+                if (isolated && spec.librarySeed) {
+                    withEnv(["COMPAT_SEED=${spec.librarySeed}", "COMPAT_LIBRARY=${build.projectPath}/Library"]) {
                         sh '''set -eu
                             if [ ! -d "$COMPAT_LIBRARY" ]; then
                                 test -d "$COMPAT_SEED"
@@ -74,9 +75,10 @@ def call(Map entry) {
                     compatibilityDelivery.notify(spec, build)
                 }
             }
-            if (test) {
+            if (isolated) {
                 writeJSON(file: "${build.output}/build-manifest.json", pretty: 2, json: [
                     project: spec.project, platform: spec.platform, profile: spec.profile,
+                    execution: spec.execution, deliveryMode: spec.deliveryMode,
                     branch: build.branch, commit: build.commit,
                     unity: spec.unity.version, versionName: build.version, versionCode: build.code,
                     environment: build.environment, network: build.network, appStore: build.appStore,
@@ -84,7 +86,7 @@ def call(Map entry) {
                 ])
             }
         } finally {
-            if (test) {
+            if (isolated) {
                 archiveArtifacts(artifacts: "${build.output}/*.log,${build.output}/*.json,${build.output}/packages/*", allowEmptyArchive: true)
             }
         }

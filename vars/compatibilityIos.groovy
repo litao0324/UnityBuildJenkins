@@ -1,5 +1,5 @@
 void prepareSymbolPhases(Map ios, Map build) {
-    if (build.test != true) {
+    if (!build.isolated) {
         return
     }
     String script = "${build.outputPath}/disable-ios-symbol-uploads.rb"
@@ -12,7 +12,7 @@ void prepareSymbolPhases(Map ios, Map build) {
 
 Map packageProject(Map spec, Map build) {
     Map ios = spec.ios
-    String exportRoot = build.test ? "${build.outputPath}/ios-export" : "${env.HOME}/Desktop/${ios.desktopDirectory}"
+    String exportRoot = build.isolated ? "${build.outputPath}/ios-export" : "${env.HOME}/Desktop/${ios.desktopDirectory}"
     for (Map step : ios.stages) {
         stage(step.name) {
             String mode = compatibilityProfile.iosMode(step, build.appStore)
@@ -49,7 +49,7 @@ void renameAdHoc(Map packages) {
 
 private void runBuildScript(Map ios, Map build, String exportRoot, String mode) {
     String executable = ios.buildScript
-    if (build.test) {
+    if (build.isolated) {
         // Leave HOME available to the signing tools. Rebase only the known output assignment.
         List<String> lines = readFile(executable).readLines()
         String assignment = ios.outputAssignment
@@ -64,9 +64,9 @@ private void runBuildScript(Map ios, Map build, String exportRoot, String mode) 
     }
     withEnv(["COMPAT_IOS_EXPORT_ROOT=${exportRoot}", "COMPAT_IOS_SCRIPT=${executable}",
              "COMPAT_VERSION=${build.version}", "COMPAT_CODE=${build.code}",
-             "COMPAT_BUILD_TYPE=${mode}", "COMPAT_IS_TEST=${build.test}"]) {
+             "COMPAT_BUILD_TYPE=${mode}", "COMPAT_ISOLATED=${build.isolated}"]) {
         sh '''set -eu
-            if [ "$COMPAT_IS_TEST" = true ]; then
+            if [ "$COMPAT_ISOLATED" = true ]; then
                 mkdir -p "$COMPAT_IOS_EXPORT_ROOT"
             fi
             chmod +x "./$COMPAT_IOS_SCRIPT"
