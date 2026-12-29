@@ -37,7 +37,6 @@ def yaml = new Yaml(new SafeConstructor(yamlOptions))
 def readYaml = { File file -> file.withReader('UTF-8') { yaml.load(it) } }
 Map definitions = readYaml(new File(root, 'parameters.yml'))
 Map iosDefaults = readYaml(new File(root, 'ios.yml'))
-Map profiles = readYaml(new File(root, 'profiles.yml'))
 List<String> targets = binding.hasVariable('targets') ? binding.targets :
     ['arrowout-android', 'arrowout-ios', 'hexasort-android', 'hexasort-ios']
 Map pipelineScm = binding.hasVariable('pipelineScm') ? binding.pipelineScm :
@@ -73,11 +72,6 @@ targets.each { String id ->
     assert spec.job ==~ /[A-Za-z][A-Za-z0-9_]+/ && spec.platform in ['android', 'ios']
     assert spec.source.url && spec.source.credentialsId
     assert spec.source.defaultBranch ==~ /origin\/[A-Za-z0-9_.\/-]+/
-    Map testSpec = readYaml(new File(root, "jobs/${id}-test.yml"))
-    assert testSpec.extends == id && ['extends', 'profile', 'librarySeed'].containsAll(testSpec.keySet())
-    Map testProfile = profiles[testSpec.profile]
-    assert testProfile?.platform == spec.platform && testProfile.execution == 'isolated'
-    assert testProfile.deliveryMode in ['skip', 'record']
     String name = "${spec.job}_Test"
     String description = "JenkinsBuild 隔离验收（${id}）"
     Map shared = definitions.shared

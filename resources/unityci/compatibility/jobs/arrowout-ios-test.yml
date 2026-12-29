@@ -1,3 +1,0 @@
-extends: arrowout-ios
-profile: ios-test
-librarySeed: /Users/mavl/.jenkins/unity-ci-cache/ArrowOut/2022.3.62f2-ios/Library

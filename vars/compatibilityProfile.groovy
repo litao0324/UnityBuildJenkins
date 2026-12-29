@@ -1,36 +1,24 @@
-Map loadJob(String id) {
+Map loadJob(String id, String selectedProfile) {
     if (!(id ==~ /[a-z][a-z0-9-]+/)) {
         error('无效的兼容作业配置名')
     }
     Map job = readYaml(text: libraryResource("unityci/compatibility/jobs/${id}.yml"))
-    if (!job.containsKey('extends')) {
-        return resolve(job)
-    }
-
-    String parentId = job.extends
-    if (parentId + '-test' != id || !(parentId ==~ /[a-z][a-z0-9-]+/) ||
-        !['extends', 'profile', 'librarySeed'].containsAll(job.keySet())) {
-        error("无效的测试作业配置: ${id}")
-    }
-    Map parent = readYaml(text: libraryResource("unityci/compatibility/jobs/${parentId}.yml"))
-    if (parent.containsKey('extends')) {
-        error("测试作业必须直接继承项目配置: ${id}")
-    }
-    Map spec = resolve(parent + job, parent)
-    if (spec.execution != 'isolated') {
-        error("测试作业必须使用隔离 profile: ${id}")
-    }
-    return spec
+    return resolve(job, selectedProfile)
 }
 
-Map resolve(Map job, Map parent = [:]) {
+Map resolve(Map job, String selectedProfile = null) {
     Map profiles = readYaml(text: libraryResource('unityci/compatibility/profiles.yml'))
-    Map profile = profiles[job.profile]
+    String profileName = selectedProfile == null ? job.profile : selectedProfile
+    Map profile = profiles[profileName]
     if (!profile || profile.platform != job.platform) {
-        error("作业 ${job.job} 的 profile 无效或与平台不匹配: ${job.profile}")
+        error("作业 ${job.job} 的 profile 无效或与平台不匹配: ${profileName}")
+    }
+    if (selectedProfile != null && profile.execution != 'isolated') {
+        error("入口仅可选择隔离 profile: ${profileName}")
     }
 
     Map spec = [archive: false] + profile + job
+    spec.profile = profileName
     spec.execution = profile.execution ?: 'standard'
     spec.deliveryMode = profile.deliveryMode ?: 'live'
     spec.allowAppStore = profile.allowAppStore == true
@@ -44,9 +32,9 @@ Map resolve(Map job, Map parent = [:]) {
     } else {
         Map deliveryProfile = profile
         if (spec.deliveryMode == 'record') {
-            deliveryProfile = profiles[parent.profile]
+            deliveryProfile = profiles[job.profile]
             if (!deliveryProfile || deliveryProfile.platform != job.platform || deliveryProfile.execution) {
-                error('交付记录 profile 必须继承同平台的正式项目配置')
+                error('交付记录 profile 需要同平台的正式交付配置')
             }
         }
         spec.notification = [enabled: false] + (deliveryProfile.notification ?: [:]) + (job.notification ?: [:])

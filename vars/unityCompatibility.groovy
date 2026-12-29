@@ -1,8 +1,8 @@
 def call(Map entry) {
-    if (!['job', 'revision', 'nasFailure'].containsAll(entry.keySet())) {
-        error('兼容作业入口仅接受 job、revision 和 nasFailure')
+    if (!['job', 'profile', 'revision', 'nasFailure'].containsAll(entry.keySet())) {
+        error('兼容作业入口仅接受 job、profile、revision 和 nasFailure')
     }
-    Map spec = compatibilityProfile.loadJob(entry.job)
+    Map spec = compatibilityProfile.loadJob(entry.job, entry.profile)
     boolean isolated = spec.execution == 'isolated'
     String expectedJob = spec.job + (isolated ? '_Test' : '')
     if (env.JOB_NAME != expectedJob || (!isolated && entry.revision)) {
@@ -50,8 +50,8 @@ def call(Map entry) {
                 timeout(time: spec.source.timeout, unit: 'MINUTES') {
                     build.commit = checkoutSource(spec.source, build.branch, entry.revision)
                 }
-                if (isolated && spec.librarySeed) {
-                    withEnv(["COMPAT_SEED=${spec.librarySeed}", "COMPAT_LIBRARY=${build.projectPath}/Library"]) {
+                if (isolated && spec.testLibrarySeed) {
+                    withEnv(["COMPAT_SEED=${spec.testLibrarySeed}", "COMPAT_LIBRARY=${build.projectPath}/Library"]) {
                         sh '''set -eu
                             if [ ! -d "$COMPAT_LIBRARY" ]; then
                                 test -d "$COMPAT_SEED"

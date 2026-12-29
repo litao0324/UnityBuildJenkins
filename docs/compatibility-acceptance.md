@@ -22,7 +22,7 @@
 
 ## 新项目配置清单
 
-复制最接近的同平台作业配置，并登记作业名、工程目录、平台、节点、游戏仓库、凭据 ID 与默认分支。核对 Unity 编辑器版本及导出方法、Gradle 工具名或 CocoaPods 和 Xcode 签名设置。用首个成功导出确认产物路径、包标识和命名格式，再登记分发工具与通知地址、参数顺序和必要的覆盖项。iOS 项目的通用默认值在 [ios.yml](../resources/unityci/compatibility/ios.yml)。新项目在自己的作业配置中声明打包阶段、工作区输出重定位规则、IPA 名称及上传工具。对应的 `jobs/<项目>-<平台>-test.yml` 继承这份作业配置，选择 `android-test` 或 `ios-test`。
+复制最接近的同平台作业配置，并登记作业名、工程目录、平台、节点、游戏仓库、凭据 ID 与默认分支。核对 Unity 编辑器版本及导出方法、Gradle 工具名或 CocoaPods 和 Xcode 签名设置。用首个成功导出确认产物路径、包标识和命名格式，再登记分发工具与通知地址、参数顺序和必要的覆盖项。iOS 项目的通用默认值在 [ios.yml](../resources/unityci/compatibility/ios.yml)。新项目在自己的作业配置中声明打包阶段、工作区输出重定位规则、IPA 名称及上传工具。测试 Jenkinsfile 使用原项目配置 ID，并直接选择 `android-test` 或 `ios-test`。
 
 ## 新建或同步临时作业
 
@@ -138,3 +138,5 @@ Android 的两个验收入口固定到 `v0.6.0-test.4`，iOS 的两个验收入�
 | [HexaSort_iOS_Test #4](http://10.10.2.182:8080/job/HexaSort_iOS_Test/4/) | `ios-test` | 成功，归档 Ad Hoc IPA，Xcode 跳过 4 个符号上传脚本 |
 
 四次构建均核验了归档产物的包标识、版本和签名。归档中包含构建清单和 Unity 日志，无分发、通知、NAS 或 Firebase 调用记录。另用本地替身验证了检出失败后的日志归档、作业身份校验、交付拦截以及 `record` 模式。四个正式作业的配置文件校验值与验收前一致。
+
+`v0.6.0-test.10` 将测试 profile 的选择移到现有 Jenkinsfile。四个入口使用原项目配置 ID，Unity 缓存路径保存在原项目 YAML 的 `testLibrarySeed`。本地校验确认四个项目的正式、隔离及交付记录配置与 `v0.6.0-test.9` 解析结果一致。

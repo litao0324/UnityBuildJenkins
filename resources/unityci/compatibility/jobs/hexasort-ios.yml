@@ -3,6 +3,7 @@ project: HexaSort
 platform: ios
 profile: ios-release
 agent: built-in
+testLibrarySeed: /Users/mavl/.jenkins/unity-ci-cache/HexaSort/2022.3.62f2-ios/Library
 notifyUrl: http://127.0.0.1:8050/inform.php
 source:
   url: git@github.com:KKMobile/HexaSort.git/

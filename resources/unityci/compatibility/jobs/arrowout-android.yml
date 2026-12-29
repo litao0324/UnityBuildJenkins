@@ -3,6 +3,7 @@ project: ArrowOut
 platform: android
 profile: android-internal
 agent: built-in
+testLibrarySeed: /Users/mavl/Documents/JenkinsBuild/.cache/compatibility/arrowout-android-library
 notifyUrl: http://127.0.0.1:8050/inform.php
 source:
   url: git@github.com:KKMobile/ArrowOut.git

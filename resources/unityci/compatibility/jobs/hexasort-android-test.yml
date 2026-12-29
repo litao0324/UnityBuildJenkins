@@ -1,3 +1,0 @@
-extends: hexasort-android
-profile: android-test
-librarySeed: /Users/mavl/.jenkins/unity-ci-cache/HexaSort/2022.3.62f2/Library
