@@ -11,7 +11,7 @@
 
 ## iOS 共用流程与项目差异
 
-两条正式 iOS 作业使用相同的六个表单参数，默认检出 `origin/CI_MASTER`。通用流程依次清理上一次 Unity 导出、调用 Unity、读取 `Info.plist` 版本及工程环境、安装 Pods，然后执行项目配置中的打包阶段。构建编号取当前 Jenkins 构建编号。之后共用 IPA 命名和归档、FileTool、TestFlight 及通知逻辑。测试作业在独立工作区导出并记录交付调用。安装 Pods 后，共用入口按 `test` 开关处理符号上传阶段。`test: true` 仅替换临时 Xcode 工程里匹配的 Crashlytics 和 Unity 上传脚本，`test: false` 保留工程原样。
+两条正式 iOS 作业使用相同的六个表单参数，默认检出 `origin/CI_MASTER`。通用流程依次清理上一次 Unity 导出、调用 Unity、读取 `Info.plist` 版本及工程环境、安装 Pods，然后执行项目配置中的打包阶段。构建编号取当前 Jenkins 构建编号。之后共用 IPA 命名和归档、FileTool、TestFlight 及通知逻辑。测试作业在独立工作区导出并记录交付调用。使用 `ios-test` 或 `ios-delivery-test` 时，共用入口在安装 Pods 后替换测试工作区里匹配的 Crashlytics 和 Unity 上传脚本。
 
 | 配置项 | ArrowOut | HexaSort |
 | --- | --- | --- |
@@ -22,7 +22,7 @@
 
 ## 新项目配置清单
 
-复制最接近的同平台作业配置，并登记作业名、工程目录、平台、节点、游戏仓库、凭据 ID 与默认分支。核对 Unity 编辑器版本及导出方法、Gradle 工具名或 CocoaPods 和 Xcode 签名设置。用首个成功导出确认产物路径、包标识和命名格式，再登记分发工具与通知地址、参数顺序和必要的覆盖项。iOS 项目的通用默认值在 [ios.yml](../resources/unityci/compatibility/ios.yml)。新项目在自己的作业配置中声明打包阶段、工作区输出重定位规则、IPA 名称及上传工具。
+复制最接近的同平台作业配置，并登记作业名、工程目录、平台、节点、游戏仓库、凭据 ID 与默认分支。核对 Unity 编辑器版本及导出方法、Gradle 工具名或 CocoaPods 和 Xcode 签名设置。用首个成功导出确认产物路径、包标识和命名格式，再登记分发工具与通知地址、参数顺序和必要的覆盖项。iOS 项目的通用默认值在 [ios.yml](../resources/unityci/compatibility/ios.yml)。新项目在自己的作业配置中声明打包阶段、工作区输出重定位规则、IPA 名称及上传工具。对应的 `jobs/<项目>-<平台>-test.yml` 继承这份作业配置，选择 `android-test` 或 `ios-test`。
 
 ## 新建或同步临时作业
 
@@ -67,9 +67,9 @@ new GroovyShell(loader, cfg).evaluate(
 
 - 在测试构建的 Artifacts 中检查 `compatibility-output/<编号>/packages/`、Unity 日志和 `delivery-calls.json`。工作区使用 Jenkins 的独立作业目录。
 - Android 核对 APK、AAB 的包标识、版本和签名，再核对 FileTool 的参数顺序。自定义版本应覆盖版本号和环境，前端选 `Prod` 时后台也使用 `Prod`。
-- iOS 调用来源分支的 `AutoBuild.sh`。测试工作区内的脚本副本将输出根目录改为测试目录，供同机并行保护正式导出。打开 `BUILD_APPSTORE` 时应产出 Ad Hoc 和 App Store 两个 IPA，并记录一次 TestFlight 调用。关闭时仅归档 Ad Hoc IPA。
+- iOS 调用来源分支的 `AutoBuild.sh`。测试工作区内的脚本副本将输出根目录改为测试目录，供同机并行保护正式导出。打开 `BUILD_APPSTORE` 时应产出 Ad Hoc 和 App Store 两个 IPA，关闭时仅归档 Ad Hoc IPA。日常测试跳过 TestFlight，选择 `ios-delivery-test` 时通过替身记录商店包的上传调用。
 - HexaSort 的 Firebase 配置使用工作区 JSON。NAS 测试替身位于相同阶段。成功构建归档 `nas-upload-result.json`，模拟客户端失败时仍执行后续阶段，NAS 阶段显示 `FAILURE`，构建显示 `UNSTABLE`。
-- 交付核对以本机替身记录为依据。真实发布与正式切换须按[实施计划](jenkins-build-plan.md)继续验收。
+- 使用 `android-delivery-test` 或 `ios-delivery-test` 核对调用参数时，以归档里的本机替身记录为依据。真实发布与正式切换须按[实施计划](jenkins-build-plan.md)继续验收。
 
 ## iOS 新配置验收范围
 
@@ -125,3 +125,16 @@ Android 的两个验收入口固定到 `v0.6.0-test.4`，iOS 的两个验收入�
 | [ArrowOut_Test #9](http://10.10.2.182:8080/job/ArrowOut_Test/9/) | `SUCCESS` | 切换到 `android-build-only`，Jenkins 归档 APK 和 AAB，无分发或通知记录 |
 
 五次构建的归档包均核对了包标识、版本和签名。两个 iOS 作业还核对了分发描述文件、Xcode 执行的符号上传跳过记录。HexaSort iOS 的 Xcode 清理阶段仍有基线中记录的 nanopb 目录提示，两种 IPA 均成功导出。四个正式作业的配置文件 SHA-256 与验收前一致。
+
+## 由 profile 控制隔离运行
+
+2026-12-29 使用 `v0.6.0-test.9` 验证四个现有测试作业。Jenkinsfile 只传测试作业配置 ID。作业配置继承原有项目、工具链和表单定义。共享库按 profile 校验 Jenkins 作业名、隔离工作区及 iOS 导出目录、恢复缓存，并归档测试产物和日志。日常测试的外部交付模式为 `skip`。
+
+| 构建 | Profile | 结果 |
+| --- | --- | --- |
+| [ArrowOut_Test #10](http://10.10.2.182:8080/job/ArrowOut_Test/10/) | `android-test` | 成功，归档 APK 和 AAB |
+| [HexaSort_Test #7](http://10.10.2.182:8080/job/HexaSort_Test/7/) | `android-test` | 成功，归档 APK 和 AAB |
+| [ArrowOut_iOS_Test #7](http://10.10.2.182:8080/job/ArrowOut_iOS_Test/7/) | `ios-test` | 成功，归档 Ad Hoc 和 App Store IPA，Xcode 跳过 2 个符号上传脚本 |
+| [HexaSort_iOS_Test #4](http://10.10.2.182:8080/job/HexaSort_iOS_Test/4/) | `ios-test` | 成功，归档 Ad Hoc IPA，Xcode 跳过 4 个符号上传脚本 |
+
+四次构建均核验了归档产物的包标识、版本和签名。归档中包含构建清单和 Unity 日志，无分发、通知、NAS 或 Firebase 调用记录。另用本地替身验证了检出失败后的日志归档、作业身份校验、交付拦截以及 `record` 模式。四个正式作业的配置文件校验值与验收前一致。
