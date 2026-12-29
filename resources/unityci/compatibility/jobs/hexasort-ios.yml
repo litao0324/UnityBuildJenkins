@@ -1,4 +1,5 @@
 job: HexaSort_iOS
+testJobFullName: HexaSort_iOS_Test
 project: HexaSort
 platform: ios
 profile: ios-release

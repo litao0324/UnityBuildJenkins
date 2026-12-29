@@ -4,7 +4,11 @@ def call(Map entry) {
     }
     Map spec = compatibilityProfile.loadJob(entry.job, entry.profile)
     boolean isolated = spec.execution == 'isolated'
-    String expectedJob = spec.job + (isolated ? '_Test' : '')
+    if (isolated && (!(spec.testJobFullName instanceof String) || !spec.testJobFullName.trim() ||
+        spec.testJobFullName == spec.job)) {
+        error("项目 ${spec.job} 必须配置独立测试作业的 Jenkins 全名 testJobFullName")
+    }
+    String expectedJob = isolated ? spec.testJobFullName : spec.job
     if (env.JOB_NAME != expectedJob || (!isolated && entry.revision)) {
         error("此入口仅可由 ${expectedJob} 使用")
     }

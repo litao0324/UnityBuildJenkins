@@ -1,4 +1,5 @@
 job: ArrowOut
+testJobFullName: ArrowOut_Test
 project: ArrowOut
 platform: android
 profile: android-internal

@@ -1,4 +1,5 @@
 job: HexaSort
+testJobFullName: HexaSort_Test
 project: HexaSort
 platform: android
 profile: android-internal

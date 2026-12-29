@@ -21,6 +21,7 @@
 - [profiles.yml](resources/unityci/compatibility/profiles.yml) 定义组合。作业 YAML 的 `profile` 选择组合，`delivery` 可按渠道覆盖配置。表单参数仍通过 `parameters.order` 和 `parameters.overrides` 配置。
 - `android-build-only` 归档 APK 和 AAB。`android-internal` 另启用 FileTool、NAS 和通知，ArrowOut 关闭 NAS，HexaSort 启用 Firebase 符号配置。`ios-adhoc` 构建和分发 Ad Hoc。`ios-release` 还可通过 `BUILD_APPSTORE` 构建 App Store IPA 并调用 TestFlight。
 - 现有 `_Test` 作业在 Jenkinsfile 中直接选择 `android-test` 或 `ios-test`，并读取原有项目 YAML。该 profile 启用隔离打包和归档，关闭外部交付与通知。iOS 保留 `BUILD_APPSTORE`，并在测试 Xcode 工程里跳过符号上传。Unity 缓存路径由项目 YAML 的 `testLibrarySeed` 提供。
+- 在项目 YAML 的 `testJobFullName` 填写测试作业的 Jenkins 全名，例如 `ArrowOut_Test` 或 `QA/ArrowOut`。同步脚本用它定位作业，共享库用它校验隔离 profile 的 `JOB_NAME`。
 - 需要记录交付调用时，可以在验收分支的 Jenkinsfile 选用 `android-delivery-test` 或 `ios-delivery-test`，在隔离工作区归档测试替身的调用参数。
 - [共享入口](vars/unityCompatibility.groovy)执行源码检出和构建阶段。[iOS 打包逻辑](vars/compatibilityIos.groovy)从项目配置读取打包模式和 IPA 文件名。
 - 构建节点需要 Git、对应版本的 Unity 和平台支持模块。Android 使用 Jenkins 的 Gradle 工具及 JDK 17，iOS 使用 Xcode、CocoaPods 和本机签名配置。
