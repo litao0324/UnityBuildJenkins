@@ -52,7 +52,7 @@ new GroovyShell(loader, cfg).evaluate(
 
 ## 测试作业切换到 SCM
 
-2026-12-29 将 `ArrowOut_Test`、`ArrowOut_iOS_Test`、`HexaSort_Test` 和 `HexaSort_iOS_Test` 切换到本机镜像的 `jenkins-compatibility-test` 分支。各自的 Script Path 对应 `pipelines/compatibility/` 下的 Jenkinsfile。游戏源码的 Git Parameter 匹配继续使用相应的游戏仓库 URL。
+2026-12-29 将 `ArrowOut_Test`、`ArrowOut_iOS_Test`、`HexaSort_Test` 和 `HexaSort_iOS_Test` 切换到本机镜像的 `jenkins-compatibility-test` 分支。各自的 Script Path 对应 `pipelines/compatibility/` 下的 Jenkinsfile。游戏源码的 Git Parameter 匹配继续使用相应的游戏仓库 URL。 Jenkins 轻量读取四份 Jenkinsfile 均成功。按上述作业顺序，分支下拉返回 13、13、20、20 条，均包含 `origin/CI_MASTER`。切换前后逐项比对，仅 Pipeline Definition 有差异，构建历史、下一个编号、表单与权限均一致。
 
 同日退役了 `Unity Build` 试点及其仓库内专用入口、表单与项目配置。完整作业目录、工作区、原试点文件和四个测试作业切换前的 `config.xml` 位于本机 `.cache/jenkins-job-backups/unity-build-retirement-2026-12-29/`。
 
