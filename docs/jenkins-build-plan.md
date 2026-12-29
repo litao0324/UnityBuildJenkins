@@ -6,7 +6,7 @@
 
 ## 共享库与项目接入
 
-沿用 `JenkinsBuild` 仓库和已配置的 `unity-ci` 共享库。当前正式作业以 Jenkins 内联脚本为基准。仓库已有的 `Unity Build` 是独立试点，本次在兼容入口上复用其共享库基础设施。原作业保持内联 Pipeline 定义，通过短脚本加载固定版本的库并调用对应项目入口。共享库检出关闭 changelog，游戏源码仍是构建变更记录和轮询的来源。将 Git Parameter 的仓库匹配指向对应游戏仓库，验收分支列表和默认值与基线一致。
+沿用 `JenkinsBuild` 仓库和已配置的 `unity-ci` 共享库。当前正式作业以 Jenkins 内联脚本为基准。旧 `Unity Build` 试点已退役，兼容入口沿用现有共享库。独立测试作业使用 Pipeline script from SCM 读取仓库入口。原作业保持内联 Pipeline 定义，通过短脚本加载固定版本的库并调用对应项目入口。共享库检出关闭 changelog，游戏源码仍是构建变更记录和轮询的来源。将 Git Parameter 的仓库匹配指向对应游戏仓库，验收分支列表和默认值与基线一致。
 
 逐一迁移原阶段、顺序、条件与失败行为，只抽取已经确认一致的 Android Gradle 打包和产物命名逻辑。保留各项目的源码检出、Unity 导出入口和分发步骤。ArrowOut iOS 继续调用 `AutoBuild.sh`，保留 `BUILD_APPSTORE` 对 Ad Hoc、App Store 导出和 TestFlight 上传的控制。HexaSort Android 保留 Firebase 符号配置更新、NAS 结果归档，以及 NAS 失败时的 `UNSTABLE` 状态。
 

@@ -1,3 +1,7 @@
 @Library(value = 'unity-ci@v0.6.0-test.7', changelog = false) _
 
-unityCompatibility(job: 'hexasort-ios', test: true)
+unityCompatibility(
+    job: 'hexasort-ios',
+    test: true,
+    librarySeed: '/Users/mavl/.jenkins/unity-ci-cache/HexaSort/2022.3.62f2-ios/Library'
+)

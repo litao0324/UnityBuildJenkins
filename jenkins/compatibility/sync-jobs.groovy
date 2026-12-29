@@ -1,5 +1,8 @@
 import groovy.json.JsonOutput
 import hudson.BulkChange
+import hudson.plugins.git.BranchSpec
+import hudson.plugins.git.GitSCM
+import hudson.plugins.git.UserRemoteConfig
 import hudson.model.BooleanParameterDefinition
 import hudson.model.ChoiceParameterDefinition
 import hudson.model.ParametersDefinitionProperty
@@ -7,11 +10,14 @@ import hudson.model.StringParameterDefinition
 import hudson.model.TextParameterDefinition
 import hudson.security.AuthorizationMatrixProperty
 import jenkins.model.Jenkins
+import jenkins.scm.api.SCMFileSystem
 import net.uaznia.lukanus.hudson.plugins.gitparameter.GitParameterDefinition
 import net.uaznia.lukanus.hudson.plugins.gitparameter.SelectedValue
 import net.uaznia.lukanus.hudson.plugins.gitparameter.SortMode
 import org.jenkinsci.plugins.matrixauth.inheritance.NonInheritingStrategy
 import org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition
+import org.jenkinsci.plugins.workflow.cps.CpsScmFlowDefinition
+import org.jenkinsci.plugins.workflow.flow.FlowDefinition
 import org.jenkinsci.plugins.workflow.job.WorkflowJob
 import org.jenkinsci.plugins.workflow.job.properties.DisableConcurrentBuildsJobProperty
 import org.yaml.snakeyaml.LoaderOptions
@@ -33,9 +39,10 @@ Map definitions = readYaml(new File(root, 'parameters.yml'))
 Map iosDefaults = readYaml(new File(root, 'ios.yml'))
 List<String> targets = binding.hasVariable('targets') ? binding.targets :
     ['arrowout-android', 'arrowout-ios', 'hexasort-android', 'hexasort-ios']
-String version = binding.hasVariable('libraryVersion') ? libraryVersion : null
+Map pipelineScm = binding.hasVariable('pipelineScm') ? binding.pipelineScm :
+    [url: 'git://127.0.0.1:9419/JenkinsBuild.git', branch: 'jenkins-compatibility-test']
 if (action == 'install') {
-    assert version ==~ /v\d+\.\d+\.\d+(?:-test\.\d+)?/ : '安装需要固定的共享库版本标签'
+    assert pipelineScm.url && pipelineScm.branch ==~ /[A-Za-z0-9_][A-Za-z0-9._\/-]*/
 }
 
 def serialize = { value -> Jenkins.XSTREAM2.toXML(value) }
@@ -156,14 +163,14 @@ targets.each { String id ->
         def existing = job.getProperty(ParametersDefinitionProperty)
         existing?.parameterDefinitions?.collect(describe) == parameters.collect(describe)
     }
-    def applyDefinition = { String source, boolean sameParameters ->
+    def applyDefinition = { FlowDefinition definition, boolean sameParameters ->
         def change = new BulkChange(job)
         try {
             if (!sameParameters) {
                 job.removeProperty(ParametersDefinitionProperty)
                 job.addProperty(parameterProperty)
             }
-            job.definition = new CpsFlowDefinition(source, true)
+            job.definition = definition
             change.commit()
         } finally {
             change.abort()
@@ -212,7 +219,7 @@ node(${quote(spec.agent)}) {
             assert job.definition.script.startsWith('// JenkinsBuild SCM bootstrap')
             boolean sameParameters = matchesParameters()
             if (!sameParameters || job.definition.script != bootstrap) {
-                applyDefinition(bootstrap, sameParameters)
+                applyDefinition(new CpsFlowDefinition(bootstrap, true), sameParameters)
             }
         }
         assert job.scheduleBuild2(0, new hudson.model.CauseAction(new hudson.model.Cause.UserIdCause()))
@@ -221,28 +228,27 @@ node(${quote(spec.agent)}) {
     }
     assert job
 
-    Map seeds = binding.hasVariable('librarySeeds') ? binding.librarySeeds : [:]
-    Map runOptions = binding.hasVariable('testOptions') ? (binding.testOptions[id] ?: [:]) : [:]
-    assert (runOptions.keySet() - ['revision', 'nasFailure']).isEmpty()
-    assert !runOptions.revision || runOptions.revision ==~ /[0-9a-f]{40}/
-    assert !runOptions.containsKey('nasFailure') || runOptions.nasFailure instanceof Boolean
-    assert !seeds[id] || new File(seeds[id].toString()).isAbsolute()
-    String options = runOptions.collect { key, value ->
-        ", ${key}: " + JsonOutput.toJson(value)
-    }.join('')
-    if (seeds[id]) {
-        options += ', librarySeed: ' + JsonOutput.toJson(seeds[id]).replace('$', '\\$')
-    }
-    String script = """@Library(value = 'unity-ci@${version}', changelog = false) _
-
-unityCompatibility(job: '${id}', test: true${options})
-"""
+    String scriptPath = "pipelines/compatibility/${id}.Jenkinsfile"
+    def repository = new UserRemoteConfig(pipelineScm.url, null, null, pipelineScm.credentialsId)
+    def scm = new GitSCM([repository], [new BranchSpec("*/${pipelineScm.branch}")], null, null, [])
+    def definition = new CpsScmFlowDefinition(scm, scriptPath)
+    definition.lightweight = true
     boolean sameParameters = matchesParameters()
-    if (sameParameters && job.definition.script == script) {
+    if (sameParameters && serialize(job.definition) == serialize(definition)) {
         println '  配置一致，跳过保存'
         return
     }
     assert !job.isInQueue() && !job.builds.any { it.isBuilding() } && job.lastSuccessfulBuild
-    applyDefinition(script, sameParameters)
-    println "  已安装 ${version}"
+    File script = new File(repoRoot.toString(), scriptPath)
+    assert script.isFile() : "缺少入口 ${scriptPath}"
+    def files = SCMFileSystem.of(job, scm)
+    assert files != null : "${name} 无法轻量读取 Jenkinsfile"
+    try {
+        assert files.child(scriptPath).contentAsString() == script.getText('UTF-8') :
+            "${name} 的 SCM 入口与当前检出内容不同"
+    } finally {
+        files.close()
+    }
+    applyDefinition(definition, sameParameters)
+    println "  已安装 SCM 入口 ${pipelineScm.branch}:${scriptPath}"
 }

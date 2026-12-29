@@ -34,8 +34,7 @@ def cfg = new Binding([
     repoRoot: root,
     out: out,
     mode: 'preview',
-    targets: ['arrowout-ios', 'hexasort-ios'],
-    libraryVersion: 'v0.6.0-test.7'
+    targets: ['arrowout-android', 'arrowout-ios', 'hexasort-android', 'hexasort-ios']
 ])
 def loader = jenkins.model.Jenkins.get().pluginManager.uberClassLoader
 new GroovyShell(loader, cfg).evaluate(
@@ -46,10 +45,16 @@ new GroovyShell(loader, cfg).evaluate(
 1. `preview` 解析共享、平台和作业定义，显示参数类型、说明、默认值、顺序和仓库匹配。已有正式作业存在时逐项对照。
 2. `initialize` 创建管理员专用的 `_Test` 作业并提交仅检出的首次构建。首次构建成功或已排队时，重复初始化会跳过。作业的首次检出只触及 `scm-bootstrap` 子目录。
 3. `verify` 调用控制器的 Git Parameter 分支列表接口，要求默认分支及至少一个其他分支。失败时保留测试 ACL，检查首次检出和 Git 凭据后重试。
-4. `install` 在测试作业空闲且初始化通过后安装固定标签入口。可以在绑定中传入 `librarySeeds`，按作业配置名给出同版本独立 Library 快照。匹配现有配置时跳过保存。
-5. 在 `Build with Parameters` 选择分支并启动测试。验收入口可通过 `testOptions` 固定源码 `revision`，或对 HexaSort 启用 `nasFailure: true`。这些是管理员侧的验证选项，表单字段与正式配置一致。
+4. `install` 在测试作业空闲且初始化通过后安装 **Pipeline script from SCM**。保存前通过 Jenkins 轻量检出读取对应 Jenkinsfile，并与可信检出内的文件比对。匹配现有配置时跳过保存。
+5. 在 `Build with Parameters` 选择游戏分支并启动测试。Jenkinsfile 固定共享库标签和 Library 快照。需要固定游戏源码 `revision` 或启用 `nasFailure: true` 时，管理员把选项写入对应 SCM 测试入口的专用分支，并通过 `pipelineScm` 指向该分支。
 
-本机共享库从只读 Git 镜像读取。现有的 Git SCM 检索器使用分支发现，测试标签指向的提交须同时能从 `jenkins-compatibility-test` 找到。保持 `main` 指向 Unity Build 现有版本。每轮候选使用新标签。
+本机共享库和 Jenkinsfile 从只读 Git 镜像读取。默认 SCM 配置为 `[url: 'git://127.0.0.1:9419/JenkinsBuild.git', branch: 'jenkins-compatibility-test']`。可通过 `pipelineScm` 同时指定仓库、分支及可选的 `credentialsId`。现有共享库检索器使用分支发现，候选标签应能从测试分支找到。
+
+## 测试作业切换到 SCM
+
+2026-12-29 将 `ArrowOut_Test`、`ArrowOut_iOS_Test`、`HexaSort_Test` 和 `HexaSort_iOS_Test` 切换到本机镜像的 `jenkins-compatibility-test` 分支。各自的 Script Path 对应 `pipelines/compatibility/` 下的 Jenkinsfile。游戏源码的 Git Parameter 匹配继续使用相应的游戏仓库 URL。
+
+同日退役了 `Unity Build` 试点及其仓库内专用入口、表单与项目配置。完整作业目录、工作区、原试点文件和四个测试作业切换前的 `config.xml` 位于本机 `.cache/jenkins-job-backups/unity-build-retirement-2026-12-29/`。
 
 ## 控制器验收记录
 
