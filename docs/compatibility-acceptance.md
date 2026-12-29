@@ -111,3 +111,17 @@ Android 的两个验收入口固定到 `v0.6.0-test.4`，iOS 的两个验收入�
 ## 正式配置核对和回滚
 
 切换权限确认后，使用届时空闲作业的最新快照。正式切换需要同步表单和受验收固定版本入口，然后读回核对。若需要回滚，从 Jenkins 管理入口恢复当时备份的完整 `config.xml`，校验原脚本、参数、权限和触发器，并核对恢复后的运行。
+
+## Profile 隔离验收
+
+2026-12-29 使用 `v0.6.0-test.8` 在四个现有 `_Test` 作业验证作业 profile。验收固定已知游戏源码提交，外部分发和通知使用测试替身。ArrowOut 的只打包场景引用 `v0.6.0-test.8-build-only`，该标签使用同一份共享库实现，并在验收配置中选择 `android-build-only`。
+
+| 构建 | 结果 | 已核对 |
+| --- | --- | --- |
+| [ArrowOut_Test #8](http://10.10.2.182:8080/job/ArrowOut_Test/8/) | `SUCCESS` | APK、AAB、两次 FileTool 和通知 |
+| [HexaSort_Test #6](http://10.10.2.182:8080/job/HexaSort_Test/6/) | `UNSTABLE`（预期） | APK、AAB、Firebase 测试配置。NAS 客户端模拟失败，NAS 阶段为 `FAILURE`，后续通知完成 |
+| [ArrowOut_iOS_Test #6](http://10.10.2.182:8080/job/ArrowOut_iOS_Test/6/) | `SUCCESS` | `BUILD_APPSTORE=false`，只有 Ad Hoc IPA，交付记录为 FileTool 和通知 |
+| [HexaSort_iOS_Test #3](http://10.10.2.182:8080/job/HexaSort_iOS_Test/3/) | `SUCCESS` | `BUILD_APPSTORE=true`，Ad Hoc 和 App Store IPA，交付记录按 TestFlight、FileTool、通知排序 |
+| [ArrowOut_Test #9](http://10.10.2.182:8080/job/ArrowOut_Test/9/) | `SUCCESS` | 切换到 `android-build-only`，Jenkins 归档 APK 和 AAB，无分发或通知记录 |
+
+五次构建的归档包均核对了包标识、版本和签名。两个 iOS 作业还核对了分发描述文件、Xcode 执行的符号上传跳过记录。HexaSort iOS 的 Xcode 清理阶段仍有基线中记录的 nanopb 目录提示，两种 IPA 均成功导出。四个正式作业的配置文件 SHA-256 与验收前一致。

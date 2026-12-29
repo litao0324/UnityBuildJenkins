@@ -13,7 +13,7 @@
 | `HexaSort_Test` | [pipelines/compatibility/hexasort-android.Jenkinsfile](pipelines/compatibility/hexasort-android.Jenkinsfile) |
 | `HexaSort_iOS_Test` | [pipelines/compatibility/hexasort-ios.Jenkinsfile](pipelines/compatibility/hexasort-ios.Jenkinsfile) |
 
-[同步脚本](jenkins/compatibility/sync-jobs.groovy)生成作业表单、登记游戏源码 SCM 并安装 SCM 入口。两个 iOS 测试作业在安装 Pods 后调用共享库，跳过测试工程中的符号上传。
+[同步脚本](jenkins/compatibility/sync-jobs.groovy)生成作业表单、登记游戏源码 SCM 并安装 SCM 入口。[符号隔离验收入口](pipelines/compatibility/ios-symbol-isolation.Jenkinsfile)面向复用已导出 Xcode 工程的独立验收作业。
 
 ## 维护构建配置
 
