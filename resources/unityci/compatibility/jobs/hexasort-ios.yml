@@ -1,6 +1,7 @@
 job: HexaSort_iOS
 project: HexaSort
 platform: ios
+profile: ios-release
 agent: built-in
 notifyUrl: http://127.0.0.1:8050/inform.php
 source:

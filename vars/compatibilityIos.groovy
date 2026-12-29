@@ -10,31 +10,40 @@ void prepareSymbolPhases(Map ios, Map build) {
     }
 }
 
-void packageProject(Map spec, Map build) {
+Map packageProject(Map spec, Map build) {
     Map ios = spec.ios
     String exportRoot = build.test ? "${build.outputPath}/ios-export" : "${env.HOME}/Desktop/${ios.desktopDirectory}"
     for (Map step : ios.stages) {
         stage(step.name) {
-            if (step.appStoreOnly != true || build.appStore) {
-                String mode = build.appStore && step.appStoreMode ? step.appStoreMode : step.mode
+            String mode = compatibilityProfile.iosMode(step, build.appStore)
+            if (mode) {
                 dir(spec.project) {
                     runBuildScript(ios, build, exportRoot, mode)
                 }
             }
         }
     }
-    stage('ArchiveArtifacts') {
-        String ipa = "${ios.ipaBaseName}.ipa"
-        if (build.appStore) {
-            compatibilityDelivery.testFlight(spec, build, "${exportRoot}/AppStore/${ipa}")
+    String ipa = "${ios.ipaBaseName}.ipa"
+    String suffix = "${build.version}-${build.code}-${env.BUILD_ID}-release.ipa"
+    return [
+        adHoc: "${exportRoot}/AdHoc/${ipa}".toString(),
+        appStore: build.appStore ? "${exportRoot}/AppStore/${ipa}".toString() : null,
+        named: "${exportRoot}/AdHoc/${ios.adHocPrefix ?: ios.ipaBaseName}-${suffix}".toString(),
+        notificationName: "${spec.project}-${suffix}".toString()
+    ]
+}
+
+void verifyPackages(Map packages) {
+    for (String path : [packages.adHoc, packages.appStore].findAll { it }) {
+        withEnv(["COMPAT_IPA=${path}"]) {
+            sh(script: 'test -f "$COMPAT_IPA"', label: "检查 IPA ${path.tokenize('/').last()}")
         }
-        String suffix = "${build.version}-${build.code}-${env.BUILD_ID}-release.ipa"
-        String renamed = "${exportRoot}/AdHoc/${ios.adHocPrefix ?: ios.ipaBaseName}-${suffix}"
-        withEnv(["COMPAT_IPA=${exportRoot}/AdHoc/${ipa}", "COMPAT_NAMED_IPA=${renamed}"]) {
-            sh 'mv "$COMPAT_IPA" "$COMPAT_NAMED_IPA"'
-        }
-        compatibilityDelivery.file(spec, build, renamed)
-        build.packageName = "${spec.project}-${suffix}"
+    }
+}
+
+void renameAdHoc(Map packages) {
+    withEnv(["COMPAT_IPA=${packages.adHoc}", "COMPAT_NAMED_IPA=${packages.named}"]) {
+        sh 'mv "$COMPAT_IPA" "$COMPAT_NAMED_IPA"'
     }
 }
 

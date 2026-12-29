@@ -1,4 +1,4 @@
-@Library(value = 'unity-ci@v0.6.0-test.7', changelog = false) _
+@Library(value = 'unity-ci@v0.6.0-test.8', changelog = false) _
 
 unityCompatibility(
     job: 'arrowout-ios',

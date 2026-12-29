@@ -1,6 +1,7 @@
 job: ArrowOut
 project: ArrowOut
 platform: android
+profile: android-internal
 agent: built-in
 notifyUrl: http://127.0.0.1:8050/inform.php
 source:
@@ -13,5 +14,8 @@ unity:
   method: BuildExportor.ExportAndroid
 android:
   gradle: gradle813
+delivery:
+  nas:
+    enabled: false
 parameters:
   order: [IS_CUSTOM_VERSION, VERSION_NAME, VERSION_CODE, ENV_NAME, NET_ENV_NAME, DESCRIBE, REMOTE_BRANCH_NAME]

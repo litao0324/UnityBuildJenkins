@@ -10,11 +10,7 @@ def call(Map entry) {
         error("此入口仅可由 ${expectedJob} 使用")
     }
 
-    if (spec.platform == 'ios') {
-        Map defaults = readYaml(text: libraryResource('unityci/compatibility/ios.yml'))
-        spec.unity = defaults.unity + (spec.unity ?: [:])
-        spec.ios = defaults.findAll { key, value -> !(key in ['unity', 'parameterOrder']) } + spec.ios
-    }
+    spec = compatibilityProfile.resolve(spec)
 
     Map build = [
         test: test,
@@ -26,7 +22,7 @@ def call(Map entry) {
         environment: params.ENV_NAME,
         network: params.NET_ENV_NAME,
         description: params.DESCRIBE,
-        appStore: params.BUILD_APPSTORE == true,
+        appStore: spec.allowAppStore && params.BUILD_APPSTORE == true,
         output: "compatibility-output/${env.BUILD_NUMBER}"
     ]
     if (spec.platform == 'android' && build.environment == 'Prod') {
@@ -43,6 +39,7 @@ def call(Map entry) {
                     error('无效的源码分支或提交')
                 }
                 echo "分支 ${build.branch}，构建 ${env.BUILD_ID}"
+                echo "管线 profile: ${spec.profile}"
                 echo "前端环境 ${build.environment}，后台环境 ${build.network}"
                 if (test) {
                     dir(build.output) { deleteDir() }
@@ -72,12 +69,15 @@ def call(Map entry) {
                 build.changes = describeChanges(spec, build)
                 echo build.changes
             }
-            stage('Notification') {
-                compatibilityDelivery.notify(spec, build)
+            if (spec.notification.enabled) {
+                stage('Notification') {
+                    compatibilityDelivery.notify(spec, build)
+                }
             }
             if (test) {
                 writeJSON(file: "${build.output}/build-manifest.json", pretty: 2, json: [
-                    project: spec.project, platform: spec.platform, branch: build.branch, commit: build.commit,
+                    project: spec.project, platform: spec.platform, profile: spec.profile,
+                    branch: build.branch, commit: build.commit,
                     unity: spec.unity.version, versionName: build.version, versionCode: build.code,
                     environment: build.environment, network: build.network, appStore: build.appStore,
                     nasVerified: build.nasVerified, buildId: env.BUILD_ID
@@ -155,27 +155,39 @@ private void buildAndroid(Map spec, Map build) {
         build.aabSize = compatibilityAndroid.size(packages.aab.source)
     }
     stage('ArchiveArtifacts') {
+        Map archive = [:]
         packages.each { kind, item ->
             compatibilityAndroid.copyPackage(item.source, item.named)
+            archive[item.named.tokenize('/').last()] = item.named
         }
-        packages.each { kind, item ->
-            compatibilityDelivery.file(spec, build, item.named)
+        compatibilityDelivery.archivePackages(spec, build, archive)
+        if (spec.delivery.fileTool.enabled) {
+            packages.each { kind, item ->
+                compatibilityDelivery.file(spec, build, item.named)
+            }
         }
         build.packageName = packages.apk.named.tokenize('/').last()
     }
-    if (spec.android.firebaseSymbolConfig) {
+    if (spec.delivery.firebaseSymbols.enabled) {
         stage('Modify Firebase Symbol Config') {
             compatibilityDelivery.firebase(spec, build)
         }
     }
-    if (spec.android.nas) {
+    if (spec.delivery.nas.enabled) {
         stage('Upload APK to NAS') {
             build.nasVerified = false
-            catchError(buildResult: 'UNSTABLE', stageResult: 'FAILURE', catchInterruptions: false) {
+            def upload = {
                 timeout(time: 65, unit: 'MINUTES') {
                     build.shareUrl = compatibilityDelivery.nas(spec, build, packages.apk.named)
                     build.nasVerified = true
                 }
+            }
+            if (spec.delivery.nas.onFailure == 'unstable') {
+                catchError(buildResult: 'UNSTABLE', stageResult: 'FAILURE', catchInterruptions: false) {
+                    upload()
+                }
+            } else {
+                upload()
             }
         }
     }
@@ -208,7 +220,24 @@ private void buildIos(Map spec, Map build) {
             compatibilityIos.prepareSymbolPhases(spec.ios, build)
         }
     }
-    compatibilityIos.packageProject(spec, build)
+    Map packages = compatibilityIos.packageProject(spec, build)
+    stage('ArchiveArtifacts') {
+        compatibilityIos.verifyPackages(packages)
+        if (packages.appStore && spec.delivery.testFlight.enabled) {
+            compatibilityDelivery.testFlight(spec, build, packages.appStore)
+            build.testFlightDelivered = true
+        }
+        compatibilityIos.renameAdHoc(packages)
+        Map archive = [(packages.named.tokenize('/').last()): packages.named]
+        if (packages.appStore) {
+            archive["AppStore-${spec.ios.ipaBaseName}.ipa".toString()] = packages.appStore
+        }
+        compatibilityDelivery.archivePackages(spec, build, archive)
+        if (spec.delivery.fileTool.enabled) {
+            compatibilityDelivery.file(spec, build, packages.named)
+        }
+        build.packageName = packages.notificationName
+    }
 }
 
 private void readEnvironments(Map spec, Map build) {
@@ -222,12 +251,12 @@ private void readEnvironments(Map spec, Map build) {
 
 private String describeChanges(Map spec, Map build) {
     String prefix = ''
-    if (spec.android?.nas) {
+    if (spec.delivery.nas.enabled) {
         prefix = !build.nasVerified ? '⚠️ 成都 NAS APK 上传或校验失败，请使用上方公网或北京内网链接下载。\n' :
             build.shareUrl ? "成都内网apk链接：${build.shareUrl}\n" :
                 '成都 NAS APK 已上传并校验，可从共享文件夹获取；分享链接暂不可用。\n'
     }
-    String header = spec.android?.nas ? '🧩Last Change:' : spec.platform == 'ios' ? '🀄Last Change:' : '🔠Last Change:'
+    String header = spec.delivery.nas.enabled ? '🧩Last Change:' : spec.platform == 'ios' ? '🀄Last Change:' : '🔠Last Change:'
     String changes = ''
     for (def changeSet : currentBuild.changeSets) {
         changeSet.items.eachWithIndex { item, index ->
@@ -238,7 +267,9 @@ private String describeChanges(Map spec, Map build) {
         changes = '无内容改动。\n'
     }
     String environments = "\n🌏\n当前前端环境为： ${build.environment}\n当前后台环境为： ${build.network}\n"
-    String delivery = spec.platform == 'ios' ? (build.appStore ? '已上传testflight。' : '本次只构建Adhoc包。') :
+    String iosDelivery = build.testFlightDelivered ? '已上传testflight。' :
+        (build.appStore ? '已生成 Ad Hoc 和 App Store 包。' : '本次只构建Adhoc包。')
+    String delivery = spec.platform == 'ios' ? iosDelivery :
         "\n💻\n当前APK大小为： ${build.apkSize}MB\n当前AAB大小为： ${build.aabSize}MB\n"
     String note = build.description?.trim()
     return prefix + header + '\n' + changes + environments + delivery + (note ? "\n\n❗❗❗  ${note} ❗❗❗\n" : '')

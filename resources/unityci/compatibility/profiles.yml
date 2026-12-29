@@ -1,0 +1,35 @@
+android-build-only:
+  platform: android
+  archive: true
+
+android-internal:
+  platform: android
+  archive: true
+  delivery:
+    fileTool:
+      enabled: true
+    nas:
+      enabled: true
+      onFailure: unstable
+  notification:
+    enabled: true
+
+ios-adhoc:
+  platform: ios
+  allowAppStore: false
+  delivery:
+    fileTool:
+      enabled: true
+  notification:
+    enabled: true
+
+ios-release:
+  platform: ios
+  allowAppStore: true
+  delivery:
+    fileTool:
+      enabled: true
+    testFlight:
+      enabled: true
+  notification:
+    enabled: true

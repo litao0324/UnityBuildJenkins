@@ -1,12 +1,21 @@
+void archivePackages(Map spec, Map build, Map packages) {
+    if (build.test || spec.archive) {
+        packages.each { name, path ->
+            withEnv(["COMPAT_PACKAGE=${path}", "COMPAT_COPY=${build.outputPath}/packages/${name}"]) {
+                sh 'mkdir -p "$(dirname "$COMPAT_COPY")" && cp "$COMPAT_PACKAGE" "$COMPAT_COPY"'
+            }
+        }
+        if (!build.test) {
+            archiveArtifacts(artifacts: "${build.output}/packages/*")
+        }
+    }
+}
+
 void file(Map spec, Map build, String path) {
     List arguments = [path, spec.project, build.branch, build.environment,
         spec.platform == 'ios' ? 'iOS' : 'Android', build.version, build.code]
     if (build.test) {
         record(build, 'FileTool', arguments)
-        String packageName = path.tokenize('/').last()
-        withEnv(["COMPAT_PACKAGE=${path}", "COMPAT_COPY=${build.outputPath}/packages/${packageName}"]) {
-            sh 'mkdir -p "$(dirname "$COMPAT_COPY")" && cp "$COMPAT_PACKAGE" "$COMPAT_COPY"'
-        }
         return
     }
     withEnv(packageEnv(spec, build, path)) {
@@ -18,9 +27,6 @@ void file(Map spec, Map build, String path) {
 void testFlight(Map spec, Map build, String path) {
     if (build.test) {
         record(build, 'TestFlight', [path, spec.ios.appId, spec.ios.bundleId, build.version, build.code], [executable: spec.ios.uploadTool])
-        withEnv(["COMPAT_PACKAGE=${path}", "COMPAT_COPY=${build.outputPath}/packages/AppStore-${spec.ios.ipaBaseName}.ipa"]) {
-            sh 'mkdir -p "$(dirname "$COMPAT_COPY")" && cp "$COMPAT_PACKAGE" "$COMPAT_COPY"'
-        }
         return
     }
     withEnv(packageEnv(spec, build, path) + ["APP_ID=${spec.ios.appId}", "BUNDLE_ID=${spec.ios.bundleId}",
@@ -31,6 +37,10 @@ void testFlight(Map spec, Map build, String path) {
 }
 
 void firebase(Map spec, Map build) {
+    String symbols = "${build.projectPath}/proj.android/unityLibrary/symbols"
+    if (!fileExists(symbols)) {
+        error('未找到 Android 符号目录')
+    }
     String configFile = build.test ? "${build.output}/firebase-symbols.json" : "${env.HOME}/Desktop/AutoUploadSymbol/config.json"
     Map config = build.test ? [fixture: [ProduceName: spec.project, SymbolPath: '']] :
         readJSON(file: configFile, returnPojo: true)
@@ -38,7 +48,7 @@ void firebase(Map spec, Map build) {
     if (!item) {
         error('未找到匹配项')
     }
-    item.value.SymbolPath = "${build.projectPath}/proj.android/unityLibrary/symbols".toString()
+    item.value.SymbolPath = symbols
     writeJSON(file: configFile, json: config)
 }
 
@@ -75,11 +85,11 @@ void notify(Map spec, Map build) {
     String bundleId = spec.ios?.bundleId ?: ''
     String route = "${spec.project}@${build.branch}@${build.environment}@${platform}@${build.version}@${build.code}@${build.packageName}@@${bundleId}@${build.changes}"
     if (build.test) {
-        record(build, 'Notification', [route, spec.android?.nas == true ? 'link_labels=1' : ''])
+        record(build, 'Notification', [route, spec.delivery.nas.enabled ? 'link_labels=1' : ''])
         return
     }
     writeFile(file: 'notification-route.txt', text: route, encoding: 'UTF-8')
-    withEnv(["COMPAT_INFORM=${spec.notifyUrl}", "COMPAT_NAS_LABELS=${spec.android?.nas == true}"]) {
+    withEnv(["COMPAT_INFORM=${spec.notifyUrl}", "COMPAT_NAS_LABELS=${spec.delivery.nas.enabled}"]) {
         sh '''set -eu
             if [ "$COMPAT_NAS_LABELS" = true ]; then
                 set -- --fail --show-error --silent --connect-timeout 10 --max-time 120 --data-urlencode 'link_labels=1'
