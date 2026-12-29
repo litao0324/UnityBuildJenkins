@@ -4,13 +4,8 @@ def call(Map entry) {
     }
     Map spec = compatibilityProfile.loadJob(entry.job, entry.profile)
     boolean isolated = spec.execution == 'isolated'
-    if (isolated && (!(spec.testJobFullName instanceof String) || !spec.testJobFullName.trim() ||
-        spec.testJobFullName == spec.job)) {
-        error("项目 ${spec.job} 必须配置独立测试作业的 Jenkins 全名 testJobFullName")
-    }
-    String expectedJob = isolated ? spec.testJobFullName : spec.job
-    if (env.JOB_NAME != expectedJob || (!isolated && entry.revision)) {
-        error("此入口仅可由 ${expectedJob} 使用")
+    if (!isolated && (env.JOB_NAME != spec.job || entry.revision)) {
+        error("正式 profile 仅可由 ${spec.job} 使用")
     }
     if (entry.nasFailure && (spec.deliveryMode != 'record' || !spec.delivery.nas.enabled)) {
         error('NAS 故障模拟需要启用 NAS 的交付记录 profile')
@@ -34,71 +29,97 @@ def call(Map entry) {
         build.network = 'Prod'
     }
     node(spec.agent) {
-        String root = pwd()
-        build.outputPath = "${root}/${build.output}"
-        build.projectPath = "${root}/${spec.project}"
-        try {
-            stage('InitTask') {
-                if (!(build.branch ==~ /[^\s\x00-\x1f]+/) ||
-                    (entry.revision && !(entry.revision ==~ /[a-f0-9]{40}/))) {
-                    error('无效的源码分支或提交')
-                }
-                echo "分支 ${build.branch}，构建 ${env.BUILD_ID}"
-                echo "管线 profile: ${spec.profile}，执行模式: ${spec.execution}，交付模式: ${spec.deliveryMode}"
-                echo "前端环境 ${build.environment}，后台环境 ${build.network}"
-                if (isolated) {
-                    dir(build.output) { deleteDir() }
-                }
+        if (isolated) {
+            ws("${pwd()}@isolated") {
+                runInWorkspace(spec, build, entry.revision)
             }
-            stage('Pull code') {
-                timeout(time: spec.source.timeout, unit: 'MINUTES') {
-                    build.commit = checkoutSource(spec.source, build.branch, entry.revision)
-                }
-                if (isolated && spec.testLibrarySeed) {
-                    withEnv(["COMPAT_SEED=${spec.testLibrarySeed}", "COMPAT_LIBRARY=${build.projectPath}/Library"]) {
-                        sh '''set -eu
-                            if [ ! -d "$COMPAT_LIBRARY" ]; then
-                                test -d "$COMPAT_SEED"
-                                cp -cR "$COMPAT_SEED" "$COMPAT_LIBRARY"
-                            fi
-                        '''
-                    }
-                }
-            }
-            if (spec.platform == 'android') {
-                buildAndroid(spec, build)
-            } else {
-                buildIos(spec, build)
-            }
-            stage('Print Changes') {
-                build.changes = describeChanges(spec, build)
-                echo build.changes
-            }
-            if (spec.notification.enabled) {
-                stage('Notification') {
-                    compatibilityDelivery.notify(spec, build)
-                }
-            }
-            if (isolated) {
-                writeJSON(file: "${build.output}/build-manifest.json", pretty: 2, json: [
-                    project: spec.project, platform: spec.platform, profile: spec.profile,
-                    execution: spec.execution, deliveryMode: spec.deliveryMode,
-                    branch: build.branch, commit: build.commit,
-                    unity: spec.unity.version, versionName: build.version, versionCode: build.code,
-                    environment: build.environment, network: build.network, appStore: build.appStore,
-                    nasVerified: build.nasVerified, buildId: env.BUILD_ID
-                ])
-            }
-        } finally {
-            if (isolated) {
-                archiveArtifacts(artifacts: "${build.output}/*.log,${build.output}/*.json,${build.output}/packages/*", allowEmptyArchive: true)
-            }
+        } else {
+            runInWorkspace(spec, build, null)
         }
     }
 }
 
-private String checkoutSource(Map source, String branch, String revision) {
-    if (!source.gitTimeout && !revision) {
+private void runInWorkspace(Map spec, Map build, String revision) {
+    String root = pwd()
+    build.outputPath = "${root}/${build.output}"
+    build.projectPath = "${root}/${spec.project}"
+    try {
+        stage('InitTask') {
+            if (!(build.branch ==~ /[^\s\x00-\x1f]+/) ||
+                (revision && !(revision ==~ /[a-f0-9]{40}/))) {
+                error('无效的源码分支或提交')
+            }
+            echo "分支 ${build.branch}，构建 ${env.BUILD_ID}"
+            echo "管线 profile: ${spec.profile}，执行模式: ${spec.execution}，交付模式: ${spec.deliveryMode}"
+            echo "前端环境 ${build.environment}，后台环境 ${build.network}"
+            if (build.isolated) {
+                dir(build.output) { deleteDir() }
+            }
+        }
+        stage('Pull code') {
+            timeout(time: spec.source.timeout, unit: 'MINUTES') {
+                build.commit = checkoutSource(spec.source, build.branch, revision, build.isolated)
+            }
+            if (build.isolated) {
+                restoreUnityLibrary(spec, build)
+            }
+        }
+        if (spec.platform == 'android') {
+            buildAndroid(spec, build)
+        } else {
+            buildIos(spec, build)
+        }
+        stage('Print Changes') {
+            build.changes = describeChanges(spec, build)
+            echo build.changes
+        }
+        if (spec.notification.enabled) {
+            stage('Notification') {
+                compatibilityDelivery.notify(spec, build)
+            }
+        }
+        if (build.isolated) {
+            writeJSON(file: "${build.output}/build-manifest.json", pretty: 2, json: [
+                project: spec.project, platform: spec.platform, profile: spec.profile,
+                execution: spec.execution, deliveryMode: spec.deliveryMode,
+                branch: build.branch, commit: build.commit,
+                unity: spec.unity.version, versionName: build.version, versionCode: build.code,
+                environment: build.environment, network: build.network, appStore: build.appStore,
+                nasVerified: build.nasVerified, buildId: env.BUILD_ID
+            ])
+        }
+    } finally {
+        if (build.isolated) {
+            archiveArtifacts(artifacts: "${build.output}/*.log,${build.output}/*.json,${build.output}/packages/*", allowEmptyArchive: true)
+        }
+    }
+}
+
+private void restoreUnityLibrary(Map spec, Map build) {
+    String seed = "${env.HOME}/.jenkins/unity-ci-cache/${spec.project}/${spec.unity.version}-${spec.platform}/Library"
+    String staging = "${build.output}/library-seed"
+    try {
+        withEnv(["COMPAT_SEED=${seed}", "COMPAT_LIBRARY=${build.projectPath}/Library", "COMPAT_STAGING=${staging}"]) {
+            sh '''set -eu
+                if [ -d "$COMPAT_LIBRARY" ]; then
+                    echo '复用测试工作区的 Unity Library'
+                elif [ -d "$COMPAT_SEED" ]; then
+                    mkdir -p "$COMPAT_STAGING"
+                    cp -cR "$COMPAT_SEED" "$COMPAT_STAGING/Library"
+                    mv "$COMPAT_STAGING/Library" "$COMPAT_LIBRARY"
+                    echo '已恢复 Unity Library 缓存'
+                else
+                    echo '未找到 Unity Library 缓存，将由 Unity 导入'
+                fi
+            '''
+        }
+    } finally {
+        dir(staging) { deleteDir() }
+    }
+}
+
+private String checkoutSource(Map source, String branch, String revision, boolean isolated) {
+    if (!isolated && !source.gitTimeout && !revision) {
         return git(branch: branch, credentialsId: source.credentialsId, url: source.url).GIT_COMMIT
     }
     int minutes = source.gitTimeout ?: 30
@@ -110,7 +131,7 @@ private String checkoutSource(Map source, String branch, String revision) {
             [$class: 'CloneOption', shallow: false, noTags: false, reference: '', timeout: minutes],
             [$class: 'CheckoutOption', timeout: minutes]
         ]
-    ], poll: true, changelog: true)
+    ], poll: !isolated, changelog: !isolated)
     return result.GIT_COMMIT
 }
 

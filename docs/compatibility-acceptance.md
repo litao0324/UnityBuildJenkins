@@ -24,7 +24,7 @@
 
 复制最接近的同平台作业配置，并登记作业名、工程目录、平台、节点、游戏仓库、凭据 ID 与默认分支。核对 Unity 编辑器版本及导出方法、Gradle 工具名或 CocoaPods 和 Xcode 签名设置。用首个成功导出确认产物路径、包标识和命名格式，再登记分发工具与通知地址、参数顺序和必要的覆盖项。iOS 项目的通用默认值在 [ios.yml](../resources/unityci/compatibility/ios.yml)。新项目在自己的作业配置中声明打包阶段、工作区输出重定位规则、IPA 名称及上传工具。测试 Jenkinsfile 使用原项目配置 ID，并直接选择 `android-test` 或 `ios-test`。
 
-## 新建或同步临时作业
+## 查看或同步项目作业
 
 在 Jenkins Script Console 中使用管理员账号，指定可信的仓库检出路径及作业配置名。默认预览。使用 `targets` 可以逐一选中对应作业。
 
@@ -34,7 +34,7 @@ def cfg = new Binding([
     repoRoot: root,
     out: out,
     mode: 'preview',
-    targets: ['arrowout-android', 'arrowout-ios', 'hexasort-android', 'hexasort-ios']
+    targets: ['arrowout-android']
 ])
 def loader = jenkins.model.Jenkins.get().pluginManager.uberClassLoader
 new GroovyShell(loader, cfg).evaluate(
@@ -43,10 +43,10 @@ new GroovyShell(loader, cfg).evaluate(
 ```
 
 1. `preview` 解析共享、平台和作业定义，显示参数类型、说明、默认值、顺序和仓库匹配。已有正式作业存在时逐项对照。
-2. `initialize` 创建管理员专用的 `_Test` 作业并提交仅检出的首次构建。首次构建成功或已排队时，重复初始化会跳过。作业的首次检出只触及 `scm-bootstrap` 子目录。
-3. `verify` 调用控制器的 Git Parameter 分支列表接口，要求默认分支及至少一个其他分支。失败时保留测试 ACL，检查首次检出和 Git 凭据后重试。
-4. `install` 在测试作业空闲且初始化通过后安装 **Pipeline script from SCM**。保存前通过 Jenkins 轻量检出读取对应 Jenkinsfile，并与可信检出内的文件比对。匹配现有配置时跳过保存。
-5. 在 `Build with Parameters` 选择游戏分支并启动测试。Jenkinsfile 固定共享库标签和 Library 快照。需要固定游戏源码 `revision` 或启用 `nasFailure: true` 时，管理员把选项写入对应 SCM 测试入口的专用分支，并通过 `pipelineScm` 指向该分支。
+2. `initialize` 按项目 YAML 的 `job` 创建管理员专用的新作业并提交仅检出的首次构建。首次构建成功或已排队时，重复初始化会跳过。作业的首次检出只触及 `scm-bootstrap` 子目录。
+3. `verify` 调用控制器的 Git Parameter 分支列表接口并校验默认分支。失败时检查首次检出和 Git 凭据后重试。
+4. `install` 在项目作业空闲且已有成功构建时安装 **Pipeline script from SCM**。保存前验证所选分支上的 Jenkinsfile 与可信检出一致。Jenkinsfile 中省略 `profile` 使用项目正式默认值，显式选择测试 profile 使用隔离模式。
+5. 在 `Build with Parameters` 选择游戏分支。Jenkinsfile 固定共享库标签，隔离 profile 按规则查找 Library 缓存。需要固定源码提交时，可在测试入口指定 `revision`。使用 `nasFailure: true` 时，测试入口须选择交付记录 profile。
 
 本机共享库和 Jenkinsfile 从只读 Git 镜像读取。默认 SCM 配置为 `[url: 'git://127.0.0.1:9419/JenkinsBuild.git', branch: 'jenkins-compatibility-test']`。可通过 `pipelineScm` 同时指定仓库、分支及可选的 `credentialsId`。现有共享库检索器使用分支发现，候选标签应能从测试分支找到。
 
@@ -139,4 +139,6 @@ Android 的两个验收入口固定到 `v0.6.0-test.4`，iOS 的两个验收入�
 
 四次构建均核验了归档产物的包标识、版本和签名。归档中包含构建清单和 Unity 日志，无分发、通知、NAS 或 Firebase 调用记录。另用本地替身验证了检出失败后的日志归档、作业身份校验、交付拦截以及 `record` 模式。四个正式作业的配置文件校验值与验收前一致。
 
-`v0.6.0-test.10` 将测试 profile 的选择移到现有 Jenkinsfile。四个入口使用原项目配置 ID，Unity 缓存路径保存在原项目 YAML 的 `testLibrarySeed`。本地校验确认四个项目的正式、隔离及交付记录配置与 `v0.6.0-test.9` 解析结果一致。
+`v0.6.0-test.10` 将测试 profile 的选择移到现有 Jenkinsfile，四个入口改用原项目配置 ID。本地校验确认四个项目的正式、隔离及交付记录配置与 `v0.6.0-test.9` 解析结果一致。
+
+`v0.6.0-test.12` 允许同一个项目作业通过 Jenkinsfile 选择正式或测试 profile。测试 checkout、打包和归档都在独立的 `@isolated` 工作区执行。默认缓存目录按项目、Unity 版本和平台推导，保持两个 iOS 缓存路径，并补齐两个 Android 缓存路径。

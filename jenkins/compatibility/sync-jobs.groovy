@@ -10,7 +10,6 @@ import hudson.model.StringParameterDefinition
 import hudson.model.TextParameterDefinition
 import hudson.security.AuthorizationMatrixProperty
 import jenkins.model.Jenkins
-import jenkins.model.ModifiableTopLevelItemGroup
 import jenkins.scm.api.SCMFileSystem
 import net.uaznia.lukanus.hudson.plugins.gitparameter.GitParameterDefinition
 import net.uaznia.lukanus.hudson.plugins.gitparameter.SelectedValue
@@ -38,8 +37,10 @@ def yaml = new Yaml(new SafeConstructor(yamlOptions))
 def readYaml = { File file -> file.withReader('UTF-8') { yaml.load(it) } }
 Map definitions = readYaml(new File(root, 'parameters.yml'))
 Map iosDefaults = readYaml(new File(root, 'ios.yml'))
+File jobsDirectory = new File(root, 'jobs')
 List<String> targets = binding.hasVariable('targets') ? binding.targets :
-    ['arrowout-android', 'arrowout-ios', 'hexasort-android', 'hexasort-ios']
+    jobsDirectory.listFiles().findAll { it.isFile() && it.name.endsWith('.yml') }
+        .collect { it.name.substring(0, it.name.length() - '.yml'.length()) }.sort()
 Map pipelineScm = binding.hasVariable('pipelineScm') ? binding.pipelineScm :
     [url: 'git://127.0.0.1:9419/JenkinsBuild.git', branch: 'jenkins-compatibility-test']
 if (action == 'install') {
@@ -69,14 +70,12 @@ def xml = { Object value -> groovy.xml.XmlUtil.escapeXml(value.toString()) }
 
 targets.each { String id ->
     assert id ==~ /[a-z][a-z0-9-]+/
-    Map spec = readYaml(new File(root, "jobs/${id}.yml"))
+    Map spec = readYaml(new File(jobsDirectory, "${id}.yml"))
     assert spec.job ==~ /[A-Za-z][A-Za-z0-9_]+/ && spec.platform in ['android', 'ios']
     assert spec.source.url && spec.source.credentialsId
     assert spec.source.defaultBranch ==~ /origin\/[A-Za-z0-9_.\/-]+/
-    assert spec.testJobFullName instanceof String && spec.testJobFullName.trim() &&
-        spec.testJobFullName != spec.job : "${id} 必须配置独立测试作业的 Jenkins 全名 testJobFullName"
-    String name = spec.testJobFullName
-    String description = "JenkinsBuild 隔离验收（${id}）"
+    String name = spec.job
+    String description = "JenkinsBuild（${id}）"
     Map shared = definitions.shared
     Map platform = definitions[spec.platform]
     Map overrides = spec.parameters?.overrides ?: [:]
@@ -128,8 +127,8 @@ targets.each { String id ->
         }
     }
 
-    def baseline = jenkins.getItemByFullName(spec.job, WorkflowJob)
-    List original = baseline?.getProperty(ParametersDefinitionProperty)?.parameterDefinitions
+    WorkflowJob job = jenkins.getItemByFullName(name, WorkflowJob)
+    List original = job?.getProperty(ParametersDefinitionProperty)?.parameterDefinitions
     if (original) {
         assert original*.name == parameters*.name : "${spec.job} 参数名称或顺序有差异"
         parameters.eachWithIndex { p, i ->
@@ -139,10 +138,6 @@ targets.each { String id ->
         }
     }
 
-    WorkflowJob job = jenkins.getItemByFullName(name, WorkflowJob)
-    if (job) {
-        assert job.description == description : "${name} 已存在且不属于本次验收"
-    }
     println "${action}: ${name}; ${parameters*.name.join(', ')}; ${spec.source.defaultBranch}; ${spec.source.url}"
     if (action == 'preview') {
         parameters.each { p ->
@@ -205,10 +200,6 @@ node(${quote(spec.agent)}) {
 }
 """
         if (!job) {
-            int separator = name.lastIndexOf('/')
-            def parent = separator < 0 ? jenkins : jenkins.getItemByFullName(name.substring(0, separator))
-            assert parent instanceof ModifiableTopLevelItemGroup : "${name} 的 Jenkins 文件夹不存在或不支持创建作业"
-            String itemName = name.substring(separator + 1)
             def acl = new AuthorizationMatrixProperty([])
             acl.inheritanceStrategy = new NonInheritingStrategy()
             String config = """<flow-definition>
@@ -221,7 +212,7 @@ node(${quote(spec.agent)}) {
   ${serialize(new CpsFlowDefinition(bootstrap, true)).replaceFirst(/^<[^>]+>/, '<definition class="org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition">').replaceFirst(/<\/org\.jenkinsci\.plugins\.workflow\.cps\.CpsFlowDefinition>$/, '</definition>')}
   <disabled>false</disabled>
 </flow-definition>"""
-            job = parent.createProjectFromXML(itemName, new ByteArrayInputStream(config.getBytes('UTF-8')))
+            job = jenkins.createProjectFromXML(name, new ByteArrayInputStream(config.getBytes('UTF-8')))
         } else {
             assert job.definition.script.startsWith('// JenkinsBuild SCM bootstrap')
             boolean sameParameters = matchesParameters()
