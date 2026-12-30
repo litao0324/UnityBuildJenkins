@@ -66,7 +66,7 @@ new GroovyShell(loader, cfg).evaluate(
 ## 产物和交付核对
 
 - 在测试构建的 Artifacts 中检查 `compatibility-output/<编号>/packages/`、Unity 日志和 `delivery-calls.json`。工作区使用 Jenkins 的独立作业目录。
-- Android 核对 APK、AAB 的包标识、版本和签名，再核对 FileTool 的参数顺序。自定义版本应覆盖版本号和环境，前端选 `Prod` 时后台也使用 `Prod`。
+- Android 核对 APK、AAB 的包标识、版本和签名，再核对 FileTool 的参数顺序。自定义版本应覆盖版本号和环境，前端选 `Prod` 时后台也使用 `Prod`。读取已导出的 `Env.txt` 时，Jenkins 按两位分别记录环境，文件值 `10` 对应 `Prod / Sandbox`。
 - iOS 调用来源分支的 `AutoBuild.sh`。测试工作区内的脚本副本将输出根目录改为测试目录，供同机并行保护正式导出。打开 `BUILD_APPSTORE` 时应产出 Ad Hoc 和 App Store 两个 IPA，关闭时仅归档 Ad Hoc IPA。日常测试跳过 TestFlight，选择 `ios-delivery-test` 时通过替身记录商店包的上传调用。
 - HexaSort 的 Firebase 配置使用工作区 JSON。NAS 测试替身位于相同阶段。成功构建归档 `nas-upload-result.json`，模拟客户端失败时仍执行后续阶段，NAS 阶段显示 `FAILURE`，构建显示 `UNSTABLE`。
 - 使用 `android-delivery-test` 或 `ios-delivery-test` 核对调用参数时，以归档里的本机替身记录为依据。真实发布与正式切换须按[实施计划](jenkins-build-plan.md)继续验收。

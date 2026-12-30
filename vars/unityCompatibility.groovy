@@ -90,7 +90,7 @@ private void runInWorkspace(Map spec, Map build, String revision) {
         }
     } finally {
         if (build.isolated) {
-            archiveArtifacts(artifacts: "${build.output}/*.log,${build.output}/*.json,${build.output}/packages/*", allowEmptyArchive: true)
+            archiveArtifacts(artifacts: "${build.output}/*.log,${build.output}/*.json,${build.output}/unity-export.*/unity-export.json,${build.output}/packages/*", allowEmptyArchive: true)
         }
     }
 }
@@ -138,41 +138,116 @@ private String checkoutSource(Map source, String branch, String revision, boolea
 private void exportUnity(Map spec, Map build) {
     String target = spec.platform == 'android' ? 'Android' : 'iOS'
     String unity = "/Applications/Unity/Hub/Editor/${spec.unity.version}/Unity.app/Contents/MacOS/Unity"
+    String manifestPath = ''
+    String exportId = ''
+    if (spec.unity.metadata == 'manifest') {
+        // 每次启动 Unity 都用新目录及 ID。同一作业重试也有独立的清单位置。
+        String attempt = withEnv(["COMPAT_OUTPUT=${build.outputPath}"]) {
+            sh(returnStdout: true, script: '''set -eu
+                mkdir -p "$COMPAT_OUTPUT"
+                mktemp -d "$COMPAT_OUTPUT/unity-export.XXXXXXXXXXXXXXXX"
+            ''').trim()
+        }
+        manifestPath = "${attempt}/unity-export.json"
+        exportId = attempt.substring(attempt.lastIndexOf('/') + 1)
+    }
     withEnv([
         "COMPAT_UNITY=${unity}", "COMPAT_PROJECT=${build.projectPath}", "COMPAT_TARGET=${target}",
         "COMPAT_METHOD=${spec.unity.method}", "COMPAT_CODE=${build.code}", "COMPAT_VERSION=${build.version}",
         "COMPAT_ENV=${build.environment}", "COMPAT_NETWORK=${build.network}", "COMPAT_COVER=${build.custom}",
-        "COMPAT_OUTPUT=${build.outputPath}"
+        "COMPAT_OUTPUT=${build.outputPath}", "COMPAT_EXPORT_MANIFEST=${manifestPath}", "COMPAT_EXPORT_ID=${exportId}"
     ]) {
         sh '''set -eu
             mkdir -p "$COMPAT_OUTPUT"
+            set --
+            if [ -n "$COMPAT_EXPORT_MANIFEST" ]; then
+                if [ -e "$COMPAT_EXPORT_MANIFEST" ] || [ -L "$COMPAT_EXPORT_MANIFEST" ]; then
+                    echo 'Unity 导出清单目标已存在' >&2
+                    exit 1
+                fi
+                set -- -exportManifest "$COMPAT_EXPORT_MANIFEST" -exportManifestId "$COMPAT_EXPORT_ID"
+            fi
             "$COMPAT_UNITY" -projectPath "$COMPAT_PROJECT" -nographics -batchmode -quit \
                 -buildTarget "$COMPAT_TARGET" -executeMethod "$COMPAT_METHOD" -versionCode "$COMPAT_CODE" \
                 -versionName "$COMPAT_VERSION" -envName "$COMPAT_ENV" -isCover "$COMPAT_COVER" \
-                -isNetProductEnv "$COMPAT_NETWORK" -logFile "$COMPAT_OUTPUT/unity.log"
+                -isNetProductEnv "$COMPAT_NETWORK" -logFile "$COMPAT_OUTPUT/unity.log" "$@"
         '''
     }
+    if (manifestPath) {
+        readExportManifest(spec, build, manifestPath, exportId)
+    }
+}
+
+private void readExportManifest(Map spec, Map build, String manifestPath, String exportId) {
+    if (!fileExists(manifestPath)) {
+        error('Unity 导出成功退出，但没有生成本次导出清单')
+    }
+    def manifest = readJSON(file: manifestPath, returnPojo: true)
+    if (!(manifest instanceof Map) || manifest.schemaVersion != 1) {
+        error('Unity 导出清单的 schemaVersion 无效')
+    }
+    if (manifest.exportId != exportId) {
+        error('Unity 导出清单的 exportId 不匹配')
+    }
+    if (manifest.platform != spec.platform) {
+        error('Unity 导出清单的平台与作业不匹配')
+    }
+
+    String expectedPath = spec.platform == 'android' ? 'proj.android' : spec.ios.exportPath
+    def exportPath = manifest.exportPath
+    if (!(exportPath instanceof String) || exportPath != expectedPath || exportPath.contains('\\') ||
+        exportPath.split('/', -1).any { it in ['', '.', '..'] }) {
+        error('Unity 导出清单的目录与作业配置不匹配')
+    }
+    if (!(manifest.versionName instanceof String) || !manifest.versionName.trim() ||
+        !(manifest.buildNumber instanceof String) || !(manifest.buildNumber ==~ /[0-9]+/) ||
+        !(manifest.environment in ['Prod', 'Sandbox']) || !(manifest.network in ['Prod', 'Sandbox'])) {
+        error('Unity 导出清单的版本、Build 号或环境无效')
+    }
+    if (spec.platform == 'ios' && manifest.buildNumber != build.code.toString()) {
+        error('Unity iOS 导出清单的 Build 号与本次 BUILD_ID 不匹配')
+    }
+
+    // 在构建节点解析真实路径，避免输出目录经符号链接指到 Unity 工程外。
+    withEnv(["COMPAT_PROJECT=${build.projectPath}", "COMPAT_MANIFEST_EXPORT=${exportPath}"]) {
+        sh '''set -eu
+            project_dir=$(cd "$COMPAT_PROJECT" && pwd -P)
+            export_dir=$(cd "$project_dir/$COMPAT_MANIFEST_EXPORT" && pwd -P)
+            case "$export_dir" in
+                "$project_dir"/*) ;;
+                *) echo 'Unity 导出目录不在工程内' >&2; exit 1 ;;
+            esac
+        '''
+    }
+
+    build.version = manifest.versionName
+    build.code = manifest.buildNumber
+    build.environment = manifest.environment
+    build.network = manifest.network
+    echo "Unity export ${exportId}, version ${build.version}, build ${build.code}, environment ${build.environment} / ${build.network}"
 }
 
 private void buildAndroid(Map spec, Map build) {
     stage('Export Android Project') {
         exportUnity(spec, build)
     }
-    stage('Get VersionName') {
-        dir(spec.project) {
-            List lines = readFile('proj.android/launcher/build.gradle').readLines().collect { it.trim() }
-            String version = lines.find { it.startsWith('versionName ') }
-            String code = lines.find { it.startsWith('versionCode ') }
-            if (!version || !code) {
-                error('Gradle 导出缺少 versionName 或 versionCode')
+    if (spec.unity.metadata != 'manifest') {
+        stage('Get VersionName') {
+            dir(spec.project) {
+                List lines = readFile('proj.android/launcher/build.gradle').readLines().collect { it.trim() }
+                String version = lines.find { it.startsWith('versionName ') }
+                String code = lines.find { it.startsWith('versionCode ') }
+                if (!version || !code) {
+                    error('Gradle 导出缺少 versionName 或 versionCode')
+                }
+                build.version = version.substring('versionName '.length()).trim().replaceAll(/['"]/, '').tokenize().first()
+                build.code = code.substring('versionCode '.length()).trim().tokenize().first()
             }
-            build.version = version.substring('versionName '.length()).trim().replaceAll(/['"]/, '').tokenize().first()
-            build.code = code.substring('versionCode '.length()).trim().tokenize().first()
+            echo "Version Name: ${build.version}, Version Code: ${build.code}"
         }
-        echo "Version Name: ${build.version}, Version Code: ${build.code}"
-    }
-    stage('Get EnvName') {
-        readEnvironments(spec, build)
+        stage('Get EnvName') {
+            readEnvironments(spec, build)
+        }
     }
     String gradle = tool(name: spec.android.gradle, type: 'hudson.plugins.gradle.GradleInstallation')
     compatibilityAndroid.gradle(spec.project, gradle)
@@ -228,16 +303,18 @@ private void buildIos(Map spec, Map build) {
     stage('Export iOS Project') {
         exportUnity(spec, build)
     }
-    stage('Get VersionName') {
-        dir(exportPath) {
-            withEnv(["COMPAT_INFO_PLIST=${spec.ios.infoPlist}"]) {
-                build.version = sh(script: '''/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$COMPAT_INFO_PLIST"''',
-                    returnStdout: true).trim()
+    if (spec.unity.metadata != 'manifest') {
+        stage('Get VersionName') {
+            dir(exportPath) {
+                withEnv(["COMPAT_INFO_PLIST=${spec.ios.infoPlist}"]) {
+                    build.version = sh(script: '''/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$COMPAT_INFO_PLIST"''',
+                        returnStdout: true).trim()
+                }
             }
         }
-    }
-    stage('Get EnvName') {
-        readEnvironments(spec, build)
+        stage('Get EnvName') {
+            readEnvironments(spec, build)
+        }
     }
     stage('Pos install') {
         dir(exportPath) {
@@ -269,9 +346,12 @@ private void buildIos(Map spec, Map build) {
 
 private void readEnvironments(Map spec, Map build) {
     dir(spec.project) {
-        int setting = readFile('Assets/Editor/Env.txt').trim().toInteger()
-        build.environment = setting >= 10 ? 'Prod' : 'Sandbox'
-        build.network = setting >= 1 ? 'Prod' : 'Sandbox'
+        String setting = readFile('Assets/Editor/Env.txt').trim()
+        if (!(setting ==~ /[01]{2}/)) {
+            error('Assets/Editor/Env.txt 必须是 00、01、10 或 11')
+        }
+        build.environment = setting[0] == '1' ? 'Prod' : 'Sandbox'
+        build.network = setting[1] == '1' ? 'Prod' : 'Sandbox'
     }
     echo "Env Name: ${build.environment}, Net Env Name: ${build.network}"
 }

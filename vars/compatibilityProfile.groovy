@@ -57,6 +57,9 @@ Map resolve(Map job, String selectedProfile = null) {
         spec.ios = defaults.findAll { key, value -> !(key in ['unity', 'parameterOrder']) } + (job.ios ?: [:])
         validateIos(spec)
     }
+    if (spec.unity?.containsKey('metadata') && spec.unity.metadata != 'manifest') {
+        error("作业 ${job.job} 的 unity.metadata 只支持 manifest")
+    }
     return spec
 }
 
