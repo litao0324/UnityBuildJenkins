@@ -48,7 +48,7 @@ new GroovyShell(loader, cfg).evaluate(
 4. `install` 在项目作业空闲且已有成功构建时安装 **Pipeline script from SCM**。保存前验证所选分支上的 Jenkinsfile 与可信检出一致。Jenkinsfile 中省略 `profile` 使用项目正式默认值，显式选择测试 profile 使用隔离模式。
 5. 在 `Build with Parameters` 选择游戏分支。Jenkinsfile 固定共享库标签，隔离 profile 按规则查找 Library 缓存。需要固定源码提交时，可在测试入口指定 `revision`。使用 `nasFailure: true` 时，测试入口须选择交付记录 profile。
 
-本机共享库和 Jenkinsfile 从只读 Git 镜像读取。默认 SCM 配置为 `[url: 'git://127.0.0.1:9419/JenkinsBuild.git', branch: 'jenkins-compatibility-test']`。可通过 `pipelineScm` 同时指定仓库、分支及可选的 `credentialsId`。现有共享库检索器使用分支发现，候选标签应能从测试分支找到。
+本机共享库和 Jenkinsfile 从只读 Git 镜像读取。默认 SCM 配置为 `[url: 'git://127.0.0.1:9419/JenkinsBuild.git', branch: 'main']`。可通过 `pipelineScm` 同时指定仓库、分支及可选的 `credentialsId`。现有共享库检索器使用分支发现，Jenkinsfile 引用的标签应能从镜像的 `main` 找到。
 
 ## 测试作业切换到 SCM
 

@@ -47,7 +47,7 @@ List<String> targets = hasTargets ? binding.targets :
     jobsDirectory.listFiles().findAll { it.isFile() && it.name.endsWith('.yml') }
         .collect { it.name.substring(0, it.name.length() - '.yml'.length()) }.sort()
 Map pipelineScm = binding.hasVariable('pipelineScm') ? binding.pipelineScm :
-    [url: 'git://127.0.0.1:9419/JenkinsBuild.git', branch: 'jenkins-compatibility-test']
+    [url: 'git://127.0.0.1:9419/JenkinsBuild.git', branch: 'main']
 if (action == 'install') {
     assert pipelineScm.url && pipelineScm.branch ==~ /[A-Za-z0-9_][A-Za-z0-9._\/-]*/
 }

@@ -19,7 +19,7 @@ Jenkins Unity 移动端构建工程。此仓库维护 Jenkins 的 `unity-ci` 共
 
 ## Jenkins 测试入口
 
-四个按项目及平台划分的测试作业通过 **Pipeline script from SCM** 读取本机 Git 镜像 `git://127.0.0.1:9419/JenkinsBuild.git` 的 `jenkins-compatibility-test` 分支。四个入口均启用轻量检出，Jenkinsfile 固定共享库版本并选择测试 profile。共享库按项目、Unity 版本和平台查找本机构建缓存，表单的分支下拉查询各自的游戏源码仓库。
+四个按项目及平台划分的测试作业通过 **Pipeline script from SCM** 读取本机 Git 镜像 `git://127.0.0.1:9419/JenkinsBuild.git` 的 `main` 分支。四个入口均启用轻量检出，Jenkinsfile 固定共享库版本并选择测试 profile。共享库按项目、Unity 版本和平台查找本机构建缓存，表单的分支下拉查询各自的游戏源码仓库。
 
 | 作业 | Script Path |
 | --- | --- |
@@ -42,6 +42,6 @@ Jenkins Unity 移动端构建工程。此仓库维护 Jenkins 的 `unity-ci` 共
 - 需要记录交付调用时，可以在验收分支的 Jenkinsfile 选用 `android-delivery-test` 或 `ios-delivery-test`，在隔离工作区归档测试替身的调用参数。
 - [共享入口](vars/unityCompatibility.groovy)执行源码检出和构建阶段。[iOS 打包逻辑](vars/compatibilityIos.groovy)从项目配置读取打包模式和 IPA 文件名。
 - 构建节点需要 Git、对应版本的 Unity 和平台支持模块。Android 使用 Jenkins 的 Gradle 工具及 JDK 17，iOS 使用 Xcode、CocoaPods 和本机签名配置。
-- 本机镜像位于 `~/.jenkins/pipeline-git/JenkinsBuild.git`。修改测试入口后，更新镜像的 `jenkins-compatibility-test`，并将 Jenkinsfile 中引用的新共享库标签一并发布。
+- 本机镜像位于 `~/.jenkins/pipeline-git/JenkinsBuild.git`。修改测试入口后，更新镜像的 `main`，并将 Jenkinsfile 中引用的新共享库标签一并发布。
 
 `Unity Build` 试点已经退役。作业和原试点文件的恢复快照见[维护记录](docs/compatibility-acceptance.md#测试作业切换到-scm)。
