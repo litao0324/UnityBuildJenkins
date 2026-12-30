@@ -36,7 +36,7 @@ Jenkins Unity 移动端构建工程。此仓库维护 Jenkins 的 `unity-ci` 共
 - [profiles.yml](resources/unityci/compatibility/profiles.yml) 定义组合。作业 YAML 的 `profile` 选择组合，`delivery` 可按渠道覆盖配置。表单参数仍通过 `parameters.order` 和 `parameters.overrides` 配置。
 - `android-build-only` 归档 APK 和 AAB。`android-internal` 另启用 FileTool、NAS 和通知，ArrowOut 关闭 NAS，HexaSort 启用 Firebase 符号配置。`ios-adhoc` 构建和分发 Ad Hoc。`ios-release` 还可通过 `BUILD_APPSTORE` 构建 App Store IPA 并调用 TestFlight。
 - 同一个项目作业可由 Jenkinsfile 选择管线。省略 `profile` 时执行项目 YAML 的默认 profile，显式选 `android-test` 或 `ios-test` 时在独立的 `@isolated` 工作区打包归档，并跳过外部分发、通知及 iOS 符号上传。iOS 测试仍可用 `BUILD_APPSTORE` 选择是否归档 App Store IPA。
-- 使用支持导出清单的 UPM 提交后，可在作业 YAML 的 `unity` 下设置 `metadata: manifest`。每次调用 Unity 使用独立的输出目录和 ID，校验本次导出清单后再进入 Gradle 或 iOS 打包。默认作业仍按原方式读取版本和环境。试跑宜使用隔离作业配置，避免同时切换正式作业。
+- 四个隔离测试入口显式启用 `metadata: 'manifest'`。验收时选择已接入新版 UPM 的 `origin/JenkinsBuild_Test` 产品分支。每次调用 Unity 使用独立的输出目录和 ID，校验本次导出清单后再进入 Gradle 或 iOS 打包。作业 YAML 也支持在 `unity` 下设置 `metadata: manifest`，省略时默认按原方式读取版本和环境。
 - 测试工作区复用已有 `Library`。工作区缺少缓存时依次尝试 `~/.jenkins/unity-ci-cache/<项目>/<Unity版本>-<平台>/Library` 和 Unity 自行导入。平台目录后缀为 `android` 或 `ios`。
 - 同步脚本按项目 YAML 的 `job` 查找 Jenkins 作业，默认读取 `jobs/` 下所有项目 YAML。可用 `targets` 选择部分项目。安装入口时以指定 SCM 分支上的 Jenkinsfile 选择 profile。
 - 需要记录交付调用时，可以在验收分支的 Jenkinsfile 选用 `android-delivery-test` 或 `ios-delivery-test`，在隔离工作区归档测试替身的调用参数。
