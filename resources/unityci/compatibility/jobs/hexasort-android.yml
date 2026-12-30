@@ -1,0 +1,25 @@
+job: HexaSort
+project: HexaSort
+platform: android
+profile: android-internal
+agent: built-in
+notifyUrl: http://127.0.0.1:8050/inform.php
+source:
+  url: git@github.com:KKMobile/HexaSort.git
+  credentialsId: MavericksCI
+  defaultBranch: origin/CI_MASTER
+  timeout: 40
+  gitTimeout: 30
+unity:
+  version: 2022.3.62f2
+  method: BuildExportor.ExportAndroid
+android:
+  gradle: gradle813
+  nasUrl: http://127.0.0.1:8787
+  nasScript: /Users/mavl/jeff/nas-upload-service/scripts/jenkins-nas-upload.py
+  nasTokenFile: /Users/mavl/.config/nas-upload-service/api-token
+delivery:
+  firebaseSymbols:
+    enabled: true
+parameters:
+  order: [IS_CUSTOM_VERSION, VERSION_NAME, VERSION_CODE, ENV_NAME, NET_ENV_NAME, REMOTE_BRANCH_NAME, DESCRIBE]

@@ -1,0 +1,25 @@
+job: HexaSort_iOS
+project: HexaSort
+platform: ios
+profile: ios-release
+agent: built-in
+notifyUrl: http://127.0.0.1:8050/inform.php
+source:
+  url: git@github.com:KKMobile/HexaSort.git/
+  credentialsId: MavericksCI
+  defaultBranch: origin/CI_MASTER
+  timeout: 300
+ios:
+  desktopDirectory: AutoHexaSort
+  outputAssignment: 'output_path=~/Desktop/AutoHexaSort'
+  stages:
+    - name: Build AppStore
+      mode: AppStore
+      appStoreOnly: true
+    - name: Build AdHoc
+      mode: AdHoc
+  ipaBaseName: DreamHex
+  adHocPrefix: HexaSort
+  bundleId: com.hexa.sort.puzzle.stack.color.game.ios
+  appId: '6633422058'
+  uploadTool: UploadAppStoreToolLongWind.sh

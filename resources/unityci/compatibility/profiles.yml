@@ -1,0 +1,103 @@
+# Jenkins 管线 Profile 配置
+# 正式作业使用 jobs/<项目>.yml 中的 profile。示例命令
+#   unityCompatibility(job: 'hexasort-ios')
+# 测试作业在 Jenkinsfile 中选择同平台的隔离 profile，继续读取原项目 YAML。
+#   unityCompatibility(job: 'hexasort-ios', profile: 'ios-test')
+#   unityCompatibility(job: 'hexasort-ios', profile: 'ios-delivery-test')
+#   unityCompatibility(job: 'hexasort-android', profile: 'android-test')
+#   unityCompatibility(job: 'hexasort-android', profile: 'android-delivery-test', nasFailure: true)
+# 测试入口与项目 YAML 的 testJobFullName 做全名匹配，可选用其中的 testLibrarySeed 缓存。
+# 入口还支持 revision，用于在隔离构建中指定 40 位小写十六进制 Git 提交。
+# nasFailure: true 仅用于已启用 NAS 的交付记录 profile，模拟上传失败。
+#
+# Profile 字段与可选值
+#   platform: android | ios，必须与项目平台一致。
+#   execution: standard | isolated，省略时为 standard。
+#     standard 使用正式执行规则。isolated 隔离输出并归档包、日志和记录，iOS 同时禁用已配置的符号上传阶段。
+#   deliveryMode: live | skip | record，省略时为 live。
+#     live 配合 standard，实际执行已启用的分发和通知。
+#     skip 配合 isolated，跳过外部分发、Firebase 符号配置更新和通知。
+#     record 配合 isolated，按项目正式配置选择步骤，用测试替身记录分发和通知，Firebase 配置写到测试工作区。
+#   archive: true | false，控制 Jenkins 包归档，省略时为 false。隔离构建仍会归档。
+#   allowAppStore: true | false，仅用于 iOS，省略时为 false。
+#     为 true 且本次 BUILD_APPSTORE=true 时，额外生成 App Store IPA。Ad Hoc IPA 始终生成。
+#   notification.enabled: true | false，省略时为 false。启用时项目需提供 notifyUrl。
+#   delivery.<步骤>.enabled: true | false，各步骤默认关闭。
+#     fileTool（Android / iOS）分发 APK 和 AAB，或 Ad Hoc IPA。
+#     firebaseSymbols（Android）更新 Firebase 符号路径配置。
+#     nas（Android）上传 APK，需要项目提供 NAS 地址、脚本和凭据文件路径。
+#     testFlight（iOS）交付 App Store IPA，需要启用 allowAppStore 并配置应用标识和上传工具。
+#   delivery.nas.onFailure: fail | unstable，省略时为 fail。
+#     fail 在 NAS 上传失败时终止构建。unstable 将构建标为 UNSTABLE 并继续后续步骤。
+# 项目 YAML 可覆盖归档、通知和交付默认值。执行模式、交付模式和商店包能力由选定的 profile 决定。
+#
+
+# Android 只打包。生成 APK、AAB 并归档到 Jenkins。
+android-build-only:
+  platform: android
+  archive: true
+
+# Android 内部分发。归档 APK、AAB，通过 FileTool 分发，APK 上传 NAS，随后发通知。
+android-internal:
+  platform: android
+  archive: true
+  delivery:
+    fileTool:
+      enabled: true
+    nas:
+      enabled: true
+      onFailure: unstable
+  notification:
+    enabled: true
+
+# iOS Ad Hoc 分发。生成 Ad Hoc IPA，通过 FileTool 分发并发通知。
+ios-adhoc:
+  platform: ios
+  allowAppStore: false
+  delivery:
+    fileTool:
+      enabled: true
+  notification:
+    enabled: true
+
+# iOS 发布。分发 Ad Hoc IPA 并发通知，有 App Store IPA 时调用 TestFlight。
+ios-release:
+  platform: ios
+  allowAppStore: true
+  delivery:
+    fileTool:
+      enabled: true
+    testFlight:
+      enabled: true
+  notification:
+    enabled: true
+
+# Android 日常验包。生成并归档 APK、AAB，跳过外部交付和通知。
+android-test:
+  platform: android
+  execution: isolated
+  deliveryMode: skip
+  archive: true
+
+# iOS 日常验包。按 BUILD_APPSTORE 生成并归档 IPA，跳过符号上传、外部交付和通知。
+ios-test:
+  platform: ios
+  execution: isolated
+  deliveryMode: skip
+  archive: true
+  allowAppStore: true
+
+# Android 交付验收。归档 APK、AAB，以测试替身验证已启用的分发和通知。
+android-delivery-test:
+  platform: android
+  execution: isolated
+  deliveryMode: record
+  archive: true
+
+# iOS 交付验收。归档 IPA、跳过符号上传，以测试替身验证已启用的分发和通知。
+ios-delivery-test:
+  platform: ios
+  execution: isolated
+  deliveryMode: record
+  archive: true
+  allowAppStore: true

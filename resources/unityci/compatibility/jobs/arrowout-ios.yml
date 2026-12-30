@@ -1,0 +1,22 @@
+job: ArrowOut_iOS
+project: ArrowOut
+platform: ios
+profile: ios-release
+agent: built-in
+notifyUrl: http://127.0.0.1:8050/inform.php
+source:
+  url: git@github.com:KKMobile/ArrowOut.git/
+  credentialsId: MavericksCI
+  defaultBranch: origin/CI_MASTER
+  timeout: 300
+ios:
+  desktopDirectory: AutoArrowOut
+  outputAssignment: 'OUTPUT_ROOT="${HOME}/Desktop/AutoArrowOut"'
+  stages:
+    - name: Build iOS
+      mode: AdHoc
+      appStoreMode: Both
+  ipaBaseName: ArrowCrush
+  bundleId: arrow.out.cube.go.eacape.brain.puzzle.ios
+  appId: '6784167001'
+  uploadTool: UploadAppStoreTool.sh

@@ -1,3 +1,9 @@
 .DS_Store
+
+# Local Jenkins build caches, generated artifacts, and test worktrees.
 .cache/
+
+# Python caches.
 __pycache__/
+*.pyc
+.pytest_cache/
