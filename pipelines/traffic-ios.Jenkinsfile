@@ -1,3 +1,3 @@
-@Library(value = 'unity-ci@98606286df0c6dac9304a4341ef2e5f8a35f67e5', changelog = false) _
+@Library(value = 'unity-ci@1853adf6765ae3d1906dd13e1a609ccf30bc22d9', changelog = false) _
 
 unityCompatibility(job: 'traffic-ios', profile: 'ios-release')
