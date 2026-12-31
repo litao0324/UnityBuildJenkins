@@ -1,45 +1,21 @@
-Map loadJob(String id, String selectedProfile) {
+Map loadJob(String id) {
     if (!(id ==~ /[a-z][a-z0-9-]+/)) {
         error('无效的兼容作业配置名')
     }
     Map job = readYaml(text: libraryResource("unityci/compatibility/jobs/${id}.yml"))
-    return resolve(job, selectedProfile)
+    return resolve(job)
 }
 
-Map resolve(Map job, String selectedProfile = null) {
+Map resolve(Map job) {
     Map profiles = readYaml(text: libraryResource('unityci/compatibility/profiles.yml'))
-    String profileName = selectedProfile == null ? job.profile : selectedProfile
-    Map profile = profiles[profileName]
+    Map profile = profiles[job.profile]
     if (!profile || profile.platform != job.platform) {
-        error("作业 ${job.job} 的 profile 无效或与平台不匹配: ${profileName}")
+        error("作业 ${job.job} 的 profile 无效或与平台不匹配: ${job.profile}")
     }
-    if (selectedProfile != null && profile.execution != 'isolated') {
-        error("入口仅可选择隔离 profile: ${profileName}")
-    }
-
     Map spec = [archive: false] + profile + job
-    spec.profile = profileName
-    spec.execution = profile.execution ?: 'standard'
-    spec.deliveryMode = profile.deliveryMode ?: 'live'
     spec.allowAppStore = profile.allowAppStore == true
-    if (!((spec.execution == 'standard' && spec.deliveryMode == 'live') ||
-          (spec.execution == 'isolated' && spec.deliveryMode in ['skip', 'record']))) {
-        error("作业 ${job.job} 的执行模式与交付模式不兼容")
-    }
-    if (spec.deliveryMode == 'skip') {
-        spec.notification = [enabled: false]
-        spec.delivery = resolveDelivery([job: job.job, platform: job.platform], [:])
-    } else {
-        Map deliveryProfile = profile
-        if (spec.deliveryMode == 'record') {
-            deliveryProfile = profiles[job.profile]
-            if (!deliveryProfile || deliveryProfile.platform != job.platform || deliveryProfile.execution) {
-                error('交付记录 profile 需要同平台的正式交付配置')
-            }
-        }
-        spec.notification = [enabled: false] + (deliveryProfile.notification ?: [:]) + (job.notification ?: [:])
-        spec.delivery = resolveDelivery(job, deliveryProfile)
-    }
+    spec.notification = [enabled: false] + (profile.notification ?: [:]) + (job.notification ?: [:])
+    spec.delivery = resolveDelivery(job, profile)
 
     if (!(spec.archive instanceof Boolean) || !(spec.notification.enabled instanceof Boolean)) {
         error('archive 和 notification.enabled 必须为布尔值')
@@ -59,10 +35,6 @@ Map resolve(Map job, String selectedProfile = null) {
     }
     if (spec.unity?.containsKey('metadata') && spec.unity.metadata != 'manifest') {
         error("作业 ${job.job} 的 unity.metadata 只支持 manifest")
-    }
-    if (spec.unity?.containsKey('manifestTestBranch') &&
-        !(spec.unity.manifestTestBranch ==~ /[A-Za-z0-9_.\/-]+/)) {
-        error("作业 ${job.job} 的 unity.manifestTestBranch 必须是分支名")
     }
     return spec
 }

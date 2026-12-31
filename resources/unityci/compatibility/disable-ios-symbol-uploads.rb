@@ -10,8 +10,8 @@ disabled = project.targets.flat_map(&:shell_script_build_phases).select do |phas
 end
 
 disabled.each do |phase|
-  phase.shell_script = 'echo "Jenkins test: skipping symbol upload"'
+  phase.shell_script = 'echo "Jenkins isolated: skipping symbol upload"'
 end
 
 project.save unless disabled.empty?
-puts "Disabled test symbol phases (#{disabled.size}): #{disabled.map(&:name).uniq.join(', ')}"
+puts "Disabled isolated symbol phases (#{disabled.size}): #{disabled.map(&:name).uniq.join(', ')}"

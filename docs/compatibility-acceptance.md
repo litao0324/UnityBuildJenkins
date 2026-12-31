@@ -11,7 +11,7 @@
 
 ## iOS 共用流程与项目差异
 
-两条正式 iOS 作业使用相同的六个表单参数，默认检出 `origin/CI_MASTER`。通用流程依次清理上一次 Unity 导出、调用 Unity、读取 `Info.plist` 版本及工程环境、安装 Pods，然后执行项目配置中的打包阶段。构建编号取当前 Jenkins 构建编号。之后共用 IPA 命名和归档、FileTool、TestFlight 及通知逻辑。测试作业在独立工作区导出并记录交付调用。使用 `ios-test` 或 `ios-delivery-test` 时，共用入口在安装 Pods 后替换测试工作区里匹配的 Crashlytics 和 Unity 上传脚本。
+两条正式 iOS 作业使用相同的六个表单参数，默认检出 `origin/CI_MASTER`。通用流程依次清理上一次 Unity 导出、调用 Unity、读取 `Info.plist` 版本及工程环境、安装 Pods，然后执行项目配置中的打包阶段。构建编号取当前 Jenkins 构建编号。之后共用 IPA 命名和归档、FileTool、TestFlight 及通知逻辑。测试作业在独立工作区导出，按需启用交付记录。隔离运行时，共用入口在安装 Pods 后替换测试工作区里匹配的 Crashlytics 和 Unity 上传脚本。
 
 | 配置项 | ArrowOut | HexaSort |
 | --- | --- | --- |
@@ -22,7 +22,7 @@
 
 ## 新项目配置清单
 
-复制最接近的同平台作业配置，并登记作业名、工程目录、平台、节点、游戏仓库、凭据 ID 与默认分支。核对 Unity 编辑器版本及导出方法、Gradle 工具名或 CocoaPods 和 Xcode 签名设置。用首个成功导出确认产物路径、包标识和命名格式，再登记分发工具与通知地址、参数顺序和必要的覆盖项。iOS 项目的通用默认值在 [ios.yml](../resources/unityci/compatibility/ios.yml)。新项目在自己的作业配置中声明打包阶段、工作区输出重定位规则、IPA 名称及上传工具。测试 Jenkinsfile 使用原项目配置 ID，并直接选择 `android-test` 或 `ios-test`。
+复制最接近的同平台作业配置，并登记作业名、工程目录、平台、节点、游戏仓库、凭据 ID 与默认分支。核对 Unity 编辑器版本及导出方法、Gradle 工具名或 CocoaPods 和 Xcode 签名设置。用首个成功导出确认产物路径、包标识和命名格式，再登记分发工具与通知地址、参数顺序和必要的覆盖项。iOS 项目的通用默认值在 [ios.yml](../resources/unityci/compatibility/ios.yml)。新项目在自己的作业配置中声明打包阶段、工作区输出重定位规则、IPA 名称及上传工具。验收 Jenkinsfile 使用原项目配置 ID 调用 `unityAcceptance`。普通隔离作业使用 `unityCompatibility(job: id, isolated: true)`。
 
 ## 查看或同步项目作业
 
@@ -45,10 +45,12 @@ new GroovyShell(loader, cfg).evaluate(
 1. `preview` 解析共享、平台和作业定义，显示参数类型、说明、默认值、顺序和仓库匹配。已有正式作业存在时逐项对照。
 2. `initialize` 按项目 YAML 的 `job` 创建管理员专用的新作业并提交仅检出的首次构建。首次构建成功或已排队时，重复初始化会跳过。作业的首次检出只触及 `scm-bootstrap` 子目录。
 3. `verify` 调用控制器的 Git Parameter 分支列表接口并校验默认分支。失败时检查首次检出和 Git 凭据后重试。
-4. `install` 在项目作业空闲且已有成功构建时安装 **Pipeline script from SCM**。保存前验证所选分支上的 Jenkinsfile 与可信检出一致。Jenkinsfile 中省略 `profile` 使用项目正式默认值，显式选择测试 profile 使用隔离模式。
-5. 在 `Build with Parameters` 选择游戏分支。Jenkinsfile 固定共享库标签，隔离 profile 按规则查找 Library 缓存。需要固定源码提交时，可在测试入口指定 `revision`。使用 `nasFailure: true` 时，测试入口须选择交付记录 profile。
+4. `install` 只在明确切换正式作业时执行。先确认作业空闲，已保存原配置且已有成功构建。除 `targets` 外，在 Binding 中明确指定镜像上已验证的 `libraryVersion` 标签或完整提交号。安装生成的内联脚本固定该版本并调用 `unityCompatibility(job: id)`，不接收 `pipelineScm`。确认原表单、触发器和权限不变。
+5. 验收作业继续从本机只读镜像 `git://127.0.0.1:9419/JenkinsBuild.git` 的 `main` 分支检出原有 Jenkinsfile。更新入口时一并推送对应的共享库标签，无需运行正式安装脚本。
 
-本机共享库和 Jenkinsfile 从只读 Git 镜像读取。默认 SCM 配置为 `[url: 'git://127.0.0.1:9419/JenkinsBuild.git', branch: 'main']`。可通过 `pipelineScm` 同时指定仓库、分支及可选的 `credentialsId`。现有共享库检索器使用分支发现，Jenkinsfile 引用的标签应能从镜像的 `main` 找到。
+## 当前隔离验收
+
+四个入口均使用 `unityAcceptance(job: id)`。选择 `origin/JenkinsBuild_Test` 时启用导出清单，其他分支按项目配置运行。可传 `revision` 固定源码。记录交付时传 `recordDelivery: true`，模拟 NAS 失败时再传 `nasFailure: true`。这些选项仅在验收入口提供。早期构建记录中的测试 profile 仅用于追溯当时版本。
 
 ## 测试作业切换到 SCM
 
@@ -65,11 +67,11 @@ new GroovyShell(loader, cfg).evaluate(
 
 ## 产物和交付核对
 
-- 在测试构建的 Artifacts 中检查 `compatibility-output/<编号>/packages/`、Unity 日志和 `delivery-calls.json`。工作区使用 Jenkins 的独立作业目录。
+- 在测试构建的 Artifacts 中检查 `compatibility-output/<编号>/packages/`和 Unity 日志。启用交付记录时另查 `delivery-calls.json`。工作区使用 Jenkins 的独立作业目录。
 - Android 核对 APK、AAB 的包标识、版本和签名，再核对 FileTool 的参数顺序。自定义版本应覆盖版本号和环境，前端选 `Prod` 时后台也使用 `Prod`。读取已导出的 `Env.txt` 时，Jenkins 按两位分别记录环境，文件值 `10` 对应 `Prod / Sandbox`。
-- iOS 调用来源分支的 `AutoBuild.sh`。测试工作区内的脚本副本将输出根目录改为测试目录，供同机并行保护正式导出。打开 `BUILD_APPSTORE` 时应产出 Ad Hoc 和 App Store 两个 IPA，关闭时仅归档 Ad Hoc IPA。日常测试跳过 TestFlight，选择 `ios-delivery-test` 时通过替身记录商店包的上传调用。
+- iOS 调用来源分支的 `AutoBuild.sh`。测试工作区内的脚本副本将输出根目录改为测试目录，供同机并行保护正式导出。打开 `BUILD_APPSTORE` 时应产出 Ad Hoc 和 App Store 两个 IPA，关闭时仅归档 Ad Hoc IPA。日常测试跳过 TestFlight，启用交付记录时通过替身记录商店包的上传调用。
 - HexaSort 的 Firebase 配置使用工作区 JSON。NAS 测试替身位于相同阶段。成功构建归档 `nas-upload-result.json`，模拟客户端失败时仍执行后续阶段，NAS 阶段显示 `FAILURE`，构建显示 `UNSTABLE`。
-- 使用 `android-delivery-test` 或 `ios-delivery-test` 核对调用参数时，以归档里的本机替身记录为依据。真实发布与正式切换须按[实施计划](jenkins-build-plan.md)继续验收。
+- 使用 `recordDelivery: true` 核对调用参数时，以归档里的本机替身记录为依据。真实发布与正式切换须按[实施计划](jenkins-build-plan.md)继续验收。
 
 ## iOS 新配置验收范围
 

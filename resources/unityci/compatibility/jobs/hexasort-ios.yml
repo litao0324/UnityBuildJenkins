@@ -9,8 +9,6 @@ source:
   credentialsId: MavericksCI
   defaultBranch: origin/CI_MASTER
   timeout: 300
-unity:
-  manifestTestBranch: JenkinsBuild_Test
 ios:
   desktopDirectory: AutoHexaSort
   outputAssignment: 'output_path=~/Desktop/AutoHexaSort'

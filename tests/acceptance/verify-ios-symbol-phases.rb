@@ -18,7 +18,7 @@ abort 'Shell phase identities changed' unless original.keys.sort == isolated.key
 counts = phase_names.map { |name| original.values.count { |phase_name, _| phase_name == name } }
 abort "Unexpected fixture coverage: #{counts.join(',')}" unless counts == expected
 
-skip = 'echo "Jenkins test: skipping symbol upload"'
+skip = 'echo "Jenkins isolated: skipping symbol upload"'
 probe = Xcodeproj::Project.new(probe_path)
 target = probe.new_aggregate_target('SymbolIsolation')
 

@@ -4,23 +4,37 @@ import com.fasterxml.jackson.core.JsonProcessingException
 import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.ObjectMapper
 
-def call(Map entry) {
-    if (!['job', 'profile', 'revision', 'nasFailure'].containsAll(entry.keySet())) {
-        error('兼容作业入口仅接受 job、profile、revision 和 nasFailure')
+// 隔离构建默认禁止交付。仅隔离调用可提供独立的交付实现。
+def call(Map entry, def isolatedDelivery = null) {
+    if (!['job', 'isolated', 'revision', 'metadata'].containsAll(entry.keySet()) ||
+        (entry.containsKey('isolated') && !(entry.isolated instanceof Boolean))) {
+        error('入口仅接受 job、布尔值 isolated、revision 和 metadata')
     }
-    Map spec = compatibilityProfile.loadJob(entry.job, entry.profile)
-    boolean isolated = spec.execution == 'isolated'
-    if (!isolated && (env.JOB_NAME != spec.job || entry.revision)) {
-        error("正式 profile 仅可由 ${spec.job} 使用")
+    Map spec = compatibilityProfile.loadJob(entry.job)
+    boolean isolated = entry.isolated == true
+    if (!isolated && (env.JOB_NAME != spec.job || entry.containsKey('revision') ||
+        entry.containsKey('metadata') || isolatedDelivery != null)) {
+        error("正式构建仅可由 ${spec.job} 按项目配置执行")
     }
-    if (entry.nasFailure && (spec.deliveryMode != 'record' || !spec.delivery.nas.enabled)) {
-        error('NAS 故障模拟需要启用 NAS 的交付记录 profile')
+    if (isolated && env.JOB_NAME == spec.job) {
+        error('正式作业不能安装隔离入口')
+    }
+    if (entry.containsKey('metadata')) {
+        if (entry.metadata != 'manifest') {
+            error('隔离入口仅支持 metadata: manifest')
+        }
+        spec.unity = spec.unity + [metadata: 'manifest']
+    }
+    spec.execution = isolated ? 'isolated' : 'standard'
+    spec.deliveryMode = !isolated ? 'live' : (isolatedDelivery == null ? 'skip' : 'record')
+    if (isolated && isolatedDelivery == null) {
+        spec.notification = [enabled: false]
+        spec.delivery.each { channel, settings -> settings.enabled = false }
     }
 
     Map build = [
         isolated: isolated,
         deliveryMode: spec.deliveryMode,
-        nasFailure: entry.nasFailure == true,
         branch: (params.REMOTE_BRANCH_NAME ?: spec.source.defaultBranch).replaceFirst('^origin/', ''),
         version: params.VERSION_NAME,
         code: spec.platform == 'ios' ? env.BUILD_ID : params.VERSION_CODE,
@@ -34,21 +48,18 @@ def call(Map entry) {
     if (spec.platform == 'android' && build.environment == 'Prod') {
         build.network = 'Prod'
     }
-    if (isolated && spec.unity.manifestTestBranch == build.branch) {
-        spec.unity = spec.unity + [metadata: 'manifest']
-    }
     node(spec.agent) {
         if (isolated) {
             ws("${pwd()}@isolated") {
-                runInWorkspace(spec, build, entry.revision)
+                runInWorkspace(spec, build, entry.revision, isolatedDelivery)
             }
         } else {
-            runInWorkspace(spec, build, null)
+            runInWorkspace(spec, build, null, compatibilityDelivery)
         }
     }
 }
 
-private void runInWorkspace(Map spec, Map build, String revision) {
+private void runInWorkspace(Map spec, Map build, String revision, def delivery) {
     String root = pwd()
     build.outputPath = "${root}/${build.output}"
     build.projectPath = "${root}/${spec.project}"
@@ -74,9 +85,9 @@ private void runInWorkspace(Map spec, Map build, String revision) {
             }
         }
         if (spec.platform == 'android') {
-            buildAndroid(spec, build)
+            buildAndroid(spec, build, delivery)
         } else {
-            buildIos(spec, build)
+            buildIos(spec, build, delivery)
         }
         stage('Print Changes') {
             build.changes = describeChanges(spec, build)
@@ -84,7 +95,7 @@ private void runInWorkspace(Map spec, Map build, String revision) {
         }
         if (spec.notification.enabled) {
             stage('Notification') {
-                compatibilityDelivery.notify(spec, build)
+                delivery.notify(spec, build)
             }
         }
         if (build.isolated) {
@@ -111,7 +122,7 @@ private void restoreUnityLibrary(Map spec, Map build) {
         withEnv(["COMPAT_SEED=${seed}", "COMPAT_LIBRARY=${build.projectPath}/Library", "COMPAT_STAGING=${staging}"]) {
             sh '''set -eu
                 if [ -d "$COMPAT_LIBRARY" ]; then
-                    echo '复用测试工作区的 Unity Library'
+                    echo '复用隔离工作区的 Unity Library'
                 elif [ -d "$COMPAT_SEED" ]; then
                     mkdir -p "$COMPAT_STAGING"
                     cp -cR "$COMPAT_SEED" "$COMPAT_STAGING/Library"
@@ -248,7 +259,7 @@ private Object parseExportManifest(String content) {
     }
 }
 
-private void buildAndroid(Map spec, Map build) {
+private void buildAndroid(Map spec, Map build, def delivery) {
     stage('Export Android Project') {
         exportUnity(spec, build)
     }
@@ -286,14 +297,14 @@ private void buildAndroid(Map spec, Map build) {
         compatibilityDelivery.archivePackages(spec, build, archive)
         if (spec.delivery.fileTool.enabled) {
             packages.each { kind, item ->
-                compatibilityDelivery.file(spec, build, item.named)
+                delivery.file(spec, build, item.named)
             }
         }
         build.packageName = packages.apk.named.tokenize('/').last()
     }
     if (spec.delivery.firebaseSymbols.enabled) {
         stage('Modify Firebase Symbol Config') {
-            compatibilityDelivery.firebase(spec, build)
+            delivery.firebase(spec, build)
         }
     }
     if (spec.delivery.nas.enabled) {
@@ -301,7 +312,7 @@ private void buildAndroid(Map spec, Map build) {
             build.nasVerified = false
             def upload = {
                 timeout(time: 65, unit: 'MINUTES') {
-                    build.shareUrl = compatibilityDelivery.nas(spec, build, packages.apk.named)
+                    build.shareUrl = delivery.nas(spec, build, packages.apk.named)
                     build.nasVerified = true
                 }
             }
@@ -316,7 +327,7 @@ private void buildAndroid(Map spec, Map build) {
     }
 }
 
-private void buildIos(Map spec, Map build) {
+private void buildIos(Map spec, Map build, def delivery) {
     String exportPath = "${spec.project}/${spec.ios.exportPath}"
     stage('Clean Previous Export') {
         dir(exportPath) { deleteDir() }
@@ -349,7 +360,7 @@ private void buildIos(Map spec, Map build) {
     stage('ArchiveArtifacts') {
         compatibilityIos.verifyPackages(packages)
         if (packages.appStore && spec.delivery.testFlight.enabled) {
-            compatibilityDelivery.testFlight(spec, build, packages.appStore)
+            delivery.testFlight(spec, build, packages.appStore)
             build.testFlightDelivered = true
         }
         compatibilityIos.renameAdHoc(packages)
@@ -359,7 +370,7 @@ private void buildIos(Map spec, Map build) {
         }
         compatibilityDelivery.archivePackages(spec, build, archive)
         if (spec.delivery.fileTool.enabled) {
-            compatibilityDelivery.file(spec, build, packages.named)
+            delivery.file(spec, build, packages.named)
         }
         build.packageName = packages.notificationName
     }

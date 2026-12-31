@@ -9,8 +9,6 @@ source:
   credentialsId: MavericksCI
   defaultBranch: origin/CI_MASTER
   timeout: 300
-unity:
-  manifestTestBranch: JenkinsBuild_Test
 ios:
   desktopDirectory: AutoArrowOut
   outputAssignment: 'OUTPUT_ROOT="${HOME}/Desktop/AutoArrowOut"'

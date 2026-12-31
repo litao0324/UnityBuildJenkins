@@ -5,7 +5,7 @@ void prepareSymbolPhases(Map ios, Map build) {
     String script = "${build.outputPath}/disable-ios-symbol-uploads.rb"
     writeFile(file: script, text: libraryResource('unityci/compatibility/disable-ios-symbol-uploads.rb'))
     withEnv(["COMPAT_RUBY=${ios.ruby}", "COMPAT_SYMBOL_SCRIPT=${script}", "COMPAT_XCODE_PROJECT=${ios.xcodeProject}",
-             "COMPAT_SYMBOL_PHASES=${ios.testDisabledSymbolPhases.join('\n')}"]) {
+             "COMPAT_SYMBOL_PHASES=${ios.disabledSymbolPhases.join('\n')}"]) {
         sh '"$COMPAT_RUBY" "$COMPAT_SYMBOL_SCRIPT" "$COMPAT_XCODE_PROJECT" "$COMPAT_SYMBOL_PHASES"'
     }
 }
@@ -57,7 +57,7 @@ private void runBuildScript(Map ios, Map build, String exportRoot, String mode) 
             error('项目打包脚本的输出路径已变化，无法安全隔离')
         }
         String variable = assignment.substring(0, assignment.indexOf('='))
-        executable = '.jenkins-autobuild-test.sh'
+        executable = '.jenkins-autobuild-isolated.sh'
         writeFile(file: executable, text: lines.collect { line ->
             line.trim() == assignment ? variable + '="${COMPAT_IOS_EXPORT_ROOT:?}"' : line
         }.join('\n') + '\n')

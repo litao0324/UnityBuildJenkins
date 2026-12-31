@@ -1,8 +1,5 @@
 import groovy.json.JsonOutput
 import hudson.BulkChange
-import hudson.plugins.git.BranchSpec
-import hudson.plugins.git.GitSCM
-import hudson.plugins.git.UserRemoteConfig
 import hudson.model.BooleanParameterDefinition
 import hudson.model.ChoiceParameterDefinition
 import hudson.model.ParametersDefinitionProperty
@@ -10,13 +7,11 @@ import hudson.model.StringParameterDefinition
 import hudson.model.TextParameterDefinition
 import hudson.security.AuthorizationMatrixProperty
 import jenkins.model.Jenkins
-import jenkins.scm.api.SCMFileSystem
 import net.uaznia.lukanus.hudson.plugins.gitparameter.GitParameterDefinition
 import net.uaznia.lukanus.hudson.plugins.gitparameter.SelectedValue
 import net.uaznia.lukanus.hudson.plugins.gitparameter.SortMode
 import org.jenkinsci.plugins.matrixauth.inheritance.NonInheritingStrategy
 import org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition
-import org.jenkinsci.plugins.workflow.cps.CpsScmFlowDefinition
 import org.jenkinsci.plugins.workflow.flow.FlowDefinition
 import org.jenkinsci.plugins.workflow.job.WorkflowJob
 import org.jenkinsci.plugins.workflow.job.properties.DisableConcurrentBuildsJobProperty
@@ -46,10 +41,12 @@ File jobsDirectory = new File(root, 'jobs')
 List<String> targets = hasTargets ? binding.targets :
     jobsDirectory.listFiles().findAll { it.isFile() && it.name.endsWith('.yml') }
         .collect { it.name.substring(0, it.name.length() - '.yml'.length()) }.sort()
-Map pipelineScm = binding.hasVariable('pipelineScm') ? binding.pipelineScm :
-    [url: 'git://127.0.0.1:9419/JenkinsBuild.git', branch: 'main']
+// 正式作业固定已验收的共享库版本，避免安装隔离作业的 SCM 入口。
 if (action == 'install') {
-    assert pipelineScm.url && pipelineScm.branch ==~ /[A-Za-z0-9_][A-Za-z0-9._\/-]*/
+    assert !binding.hasVariable('pipelineScm') : '正式入口使用 libraryVersion，不接受验收 SCM 配置'
+    assert binding.hasVariable('libraryVersion') &&
+        binding.libraryVersion ==~ /v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?|[a-f0-9]{40}/ :
+        'install 需要显式指定共享库标签或完整提交号 libraryVersion'
 }
 
 def serialize = { value -> Jenkins.XSTREAM2.toXML(value) }
@@ -232,27 +229,17 @@ node(${quote(spec.agent)}) {
     }
     assert job
 
-    String scriptPath = "pipelines/compatibility/${id}.Jenkinsfile"
-    def repository = new UserRemoteConfig(pipelineScm.url, null, null, pipelineScm.credentialsId)
-    def scm = new GitSCM([repository], [new BranchSpec("*/${pipelineScm.branch}")], null, null, [])
-    def definition = new CpsScmFlowDefinition(scm, scriptPath)
-    definition.lightweight = true
+    String entry = """@Library(value = 'unity-ci@${binding.libraryVersion}', changelog = false) _
+
+unityCompatibility(job: '${id}')
+"""
+    def definition = new CpsFlowDefinition(entry, true)
     boolean sameParameters = matchesParameters()
     if (sameParameters && serialize(job.definition) == serialize(definition)) {
         println '  配置一致，跳过保存'
         return
     }
     assert !job.isInQueue() && !job.builds.any { it.isBuilding() } && job.lastSuccessfulBuild
-    File script = new File(repoRoot.toString(), scriptPath)
-    assert script.isFile() : "缺少入口 ${scriptPath}"
-    def files = SCMFileSystem.of(job, scm)
-    assert files != null : "${name} 无法轻量读取 Jenkinsfile"
-    try {
-        assert files.child(scriptPath).contentAsString() == script.getText('UTF-8') :
-            "${name} 的 SCM 入口与当前检出内容不同"
-    } finally {
-        files.close()
-    }
     applyDefinition(definition, sameParameters)
-    println "  已安装 SCM 入口 ${pipelineScm.branch}:${scriptPath}"
+    println "  已安装正式入口 unity-ci@${binding.libraryVersion}，项目 ${id}"
 }
