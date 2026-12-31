@@ -1,6 +1,7 @@
 """Inspect effective Release targets, export options and signed app bundles."""
 import json
 import plistlib
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -48,17 +49,22 @@ def verify_product(source, ios, version, number, profiles, mode, required=None):
         if len(apps) != 1:
             raise ValueError(f"{mode}: expected exactly one application")
         app = apps[0]
-        seen = set()
+        seen = {}
         for bundle in [app, *app.rglob("*.appex")]:
             info = plistlib.loads((bundle / "Info.plist").read_bytes())
             bid = info["CFBundleIdentifier"]
             if (bid not in profiles or bid in seen or (bundle == app) != (bid == ios["bundleId"]) or
                     info["CFBundleShortVersionString"] != version or info["CFBundleVersion"] != number):
                 raise ValueError(f"{mode}: unexpected target or version for {bid}")
-            seen.add(bid)
+            binary = local_path(bundle, info["CFBundleExecutable"])
+            raw = subprocess.check_output(["/usr/bin/dwarfdump", "--uuid", binary], text=True)
+            seen[bid] = sorted(re.findall(r"UUID: ([0-9A-Fa-f-]{36}) ", raw))
+            if not seen[bid]:
+                raise ValueError(f"{mode}: missing executable UUID for {bid}")
             subprocess.run(["codesign", "--verify", "--deep", "--strict", bundle], check=True)
             signed = verify_signature(bundle, ios, bid, mode, profiles[bid])
             if required:
                 require_entitlements(required[bid], signed, bid)
-        if seen != set(profiles):
+        if set(seen) != set(profiles):
             raise ValueError(f"{mode}: missing embedded targets")
+        return seen

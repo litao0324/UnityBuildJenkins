@@ -84,6 +84,8 @@ void validateIos(Map spec) {
     }
     if (spec.ios.buildEngine == 'shared') {
         if (!(spec.ios.ipaBaseName ==~ /[A-Za-z0-9_.-]+/) || !spec.ios.bundleId ||
+            (spec.ios.adHocPrefix && !(spec.ios.adHocPrefix ==~ /[A-Za-z0-9_.-]+/)) ||
+            !(spec.ios.reuseDerivedData instanceof Boolean) ||
             spec.ios.build?.configuration != 'Release' || !spec.ios.build.workspace ||
             !spec.ios.build.scheme || !spec.ios.build.destination) {
             error('共享打包缺少 Release 工程配置或应用标识')

@@ -10,12 +10,15 @@ class UnityAcceptance implements Serializable {
     }
 
     void run(Map entry) {
-        if (!['job', 'revision', 'recordDelivery', 'nasFailure'].containsAll(entry.keySet()) ||
+        if (!['job', 'revision', 'recordDelivery', 'nasFailure', 'ios'].containsAll(entry.keySet()) ||
             (entry.containsKey('recordDelivery') && !(entry.recordDelivery instanceof Boolean)) ||
             (entry.containsKey('nasFailure') && !(entry.nasFailure instanceof Boolean))) {
-            steps.error('验收入口仅接受 job、revision 和布尔值 recordDelivery、nasFailure')
+            steps.error('验收入口仅接受 job、revision、ios 和布尔值 recordDelivery、nasFailure')
         }
         Map options = [job: entry.job, isolated: true]
+        if (entry.containsKey('ios')) {
+            options.ios = entry.ios
+        }
         if (entry.revision) {
             options.revision = entry.revision
         }

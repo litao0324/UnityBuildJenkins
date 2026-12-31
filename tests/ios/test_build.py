@@ -61,7 +61,10 @@ class BuildTest(unittest.TestCase):
                 "--derived-data-path", str(self.dd), "--version", "2.0.7",
                 "--build-number", "101", "--mode", mode]
         with patch.object(sys, "argv", argv), patch.object(ios_build, "targets", return_value=self.settings), \
-             patch.object(ios_build, "verify_host"), patch.object(ios_build, "run", self.xcode), patch.object(ios_build, "verify_product") as verify:
+             patch.object(ios_build, "verify_host"), patch.object(ios_build, "run", self.xcode), \
+             patch.object(ios_build, "verify_product", return_value={"app":["uuid"]}) as verify:
+            if self.fail == "uuid":
+                verify.side_effect = [{"app":["current"]}, {"app":["old"]}]
             ios_build.main()
             self.assertEqual(verify.call_count, len(self.commands))
 
@@ -98,6 +101,17 @@ class BuildTest(unittest.TestCase):
         self.fail = "extra"
         with self.assertRaisesRegex(ValueError, "unexpected IPA"):
             self.build("AdHoc")
+
+    def test_wrong_archive(self):
+        self.fail = "uuid"
+        with self.assertRaisesRegex(ValueError, "UUID"):
+            self.build("Both")
+        self.assertFalse((self.out / "result.json").exists())
+
+    def test_redaction(self):
+        self.assertEqual(ios_build.safe_line(b"   export ANY=value"), b"")
+        for value in [b"Authorization: value", b"https://user:value@host", b"password=value"]:
+            self.assertNotIn(b"value", ios_build.safe_line(value))
 
     def test_missing_extension(self):
         del self.settings["push"]

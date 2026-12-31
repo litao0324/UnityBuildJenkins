@@ -54,7 +54,7 @@ def mocks = [
                 assert env.COMPAT_EXPORT_ID=='attempt'
                 ctx.files[env.COMPAT_EXPORT_MANIFEST]=JsonOutput.toJson([schemaVersion:1,exportId:'attempt',
                     platform:ctx.ios?'ios':'android',exportPath:ctx.ios?'proj.ios':'proj.android',
-                    versionName:'2.0.7',buildNumber:env.COMPAT_CODE,environment:'Prod',network:ctx.network ?: 'Prod'])+(ctx.suffix ?: '')
+                    versionName:'2.0.7',buildNumber:env.COMPAT_CODE,environment:ctx.front ?: 'Prod',network:ctx.network ?: 'Prod'])+(ctx.suffix ?: '')
             }
         }
         if (s.contains('COMPAT_SYMBOL_SCRIPT')) ctx.symbols=true
@@ -269,4 +269,27 @@ for (id in ['arrowout-ios','traffic-ios','hexasort-ios']) {
     raw.ios.signing.targets << raw.ios.signing.targets.first()
     reject { profile.resolve(raw) }
     println "${id}: generated options, nested overrides and mandatory signing targets OK"
+}
+
+for (String id in ['arrowout-ios', 'traffic-ios', 'hexasort-ios']) {
+    for (String bits in ['00','01','10','11']) {
+        reset(id,'origin/CI_MASTER',true)
+        ctx.bits=bits
+        binding.params.ENV_NAME=bits[0]=='1'?'Prod':'Sandbox'
+        ctx.network=binding.params.NET_ENV_NAME=bits[1]=='1'?'Prod':'Sandbox'
+        ctx.front=binding.params.ENV_NAME
+        acceptance.call(job:id,ios:[buildEngine:'shared',exportOptionsSource:'generated'],recordDelivery:true)
+        def result=ctx.files[out+'build-manifest.json']
+        assert result.environment==ctx.front && result.network==ctx.network
+        def calls=ctx.files[out+'delivery-calls.json']
+        assert calls*.tool==['TestFlight','FileTool','Notification'] && ctx.live.empty
+        assert calls[0].arguments[0].endsWith('/AppStore/'+ctx.files[out+'tools/config.json'].ipaBaseName+'.ipa')
+        assert calls[1].arguments[3]==ctx.front
+        assert calls[2].arguments[0].contains('当前后台环境为： '+ctx.network)
+    }
+    reset(id,'origin/CI_MASTER',false)
+    ctx.files[out[0..-2]]='existing attempt'
+    reject { core.call(job:id, isolated:true, ios:[buildEngine:'shared']) }
+    assert ctx.exports==0 && !ctx.archives && !ctx.live
+    println "${id}: 00/01/10/11, recorded delivery and stale output rejection OK"
 }

@@ -10,6 +10,7 @@ source:
   defaultBranch: origin/CI_MASTER
   timeout: 300
 ios:
+  reuseDerivedData: true
   desktopDirectory: AutoArrowOut
   outputAssignment: 'OUTPUT_ROOT="${HOME}/Desktop/AutoArrowOut"'
   stages:

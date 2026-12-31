@@ -21,7 +21,7 @@ void prepareShared(Map spec, Map build) {
             '''
         }
     }
-    for (String name : ['build-ios.sh', 'ios_build.py', 'ios_packages.py', 'signing.py',
+    for (String name : ['build-ios.sh', 'ios_build.py', 'ios_packages.py', 'ios_cache.py', 'signing.py',
                         'verify-signing.py', 'generate-export-options.py', 'export_options.py']) {
         writeFile(file: "${build.output}/tools/${name}", text: libraryResource("unityci/ios/${name}"))
     }
@@ -55,13 +55,15 @@ private void runShared(Map ios, Map build) {
     withEnv(["IOS_OPTIONS=${options}", "IOS_PROJECT=${build.projectPath}/${ios.exportPath}",
              "IOS_OUT=${build.outputPath}", "IOS_DD=${pwd()}/.xcode-derived-data",
              "IOS_VERSION=${build.version}", "IOS_CODE=${build.code}",
-             "IOS_MODE=${build.appStore ? 'Both' : 'AdHoc'}"]) {
+             "IOS_MODE=${build.appStore ? 'Both' : 'AdHoc'}", "IOS_ISOLATED=${build.isolated}"]) {
         sh '''#!/bin/bash
             set -euo pipefail
             mkdir -p "$IOS_OUT/logs"
-            bash "$IOS_OUT/tools/build-ios.sh" --project-path "$IOS_PROJECT" --output-path "$IOS_OUT" \
+            set --
+            if [ "$IOS_ISOLATED" = true ]; then set -- --isolated; fi
+            bash "$IOS_OUT/tools/build-ios.sh" "$@" --project-path "$IOS_PROJECT" --output-path "$IOS_OUT" \
                 --config "$IOS_OUT/tools/config.json" --export-options-dir "$IOS_OPTIONS" \
-                --derived-data-path "$IOS_DD" --version "$IOS_VERSION" --build-number "$IOS_CODE" \
+                --cache-root --derived-data-path "$IOS_DD" --version "$IOS_VERSION" --build-number "$IOS_CODE" \
                 --mode "$IOS_MODE" 2>&1 | tee "$IOS_OUT/logs/build.log"
             test -s "$IOS_OUT/result.json"
         '''

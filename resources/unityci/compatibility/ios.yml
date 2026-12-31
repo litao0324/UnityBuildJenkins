@@ -29,3 +29,6 @@ export:
     AdHoc: release-testing
     AppStore: app-store-connect
 signingWarningDays: 30
+# 只报告历史归档，不删除。增加 cacheRevision 可切换到全新缓存。
+reuseDerivedData: false
+cacheRevision: 0
