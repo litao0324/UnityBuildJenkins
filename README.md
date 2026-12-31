@@ -6,6 +6,7 @@
 
 | 任务 | 入口 |
 | --- | --- |
+| 了解可插拔管线、项目回调与交付策略 | [设计说明](docs/pluggable-pipeline.md) · [架构图](docs/pluggable-pipeline.svg) |
 | 了解通用管线和作业配置 | [构建计划](docs/jenkins-build-plan.md) · [隔离验收手册](docs/compatibility-acceptance.md) |
 | 核对 iOS 迁移范围、现状和回退条件 | [改造计划](docs/ios-build-plan.md) · [历史基线](docs/ios-build-baseline.md) · [本机验收结果](docs/ios-build-acceptance.md) |
 | 只运行 Jenkins 管线离线回归 | [`tests/acceptance/run.sh`](tests/acceptance/run.sh) |

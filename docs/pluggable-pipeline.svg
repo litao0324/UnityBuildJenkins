@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1080" viewBox="0 0 1200 1080" role="img" aria-labelledby="title desc">
+  <title id="title">Unity 可插拔构建管线</title>
+  <desc id="desc">Jenkinsfile 选择项目和策略，共享库校验配置并检出源码。Unity 导出调用项目回调，Jenkins 读取导出信息后按目标平台打包。正式作业执行启用的渠道，隔离作业跳过或模拟交付。</desc>
+  <defs>
+    <style>
+      text { font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif; fill:#152e43; font-size:20px }
+      .title {font-weight:700;font-size:38px}
+      .head {font-size:24px;font-weight:600}
+      .sub {font-size:19px;fill:#40596c}
+      .small {font-size:17px;fill:#496477}
+      .mono {font-family:Menlo,Consolas,monospace;font-size:18px}
+      .blue {fill:#165eae} .teal {fill:#006d60} .light {fill:#fff} .soft {fill:#d1e6f5}
+      .link {fill:none;stroke:#59758c;stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round;marker-end:url(#tip)}
+      .rail {fill:none;stroke:#59758c;stroke-width:2.4;stroke-linejoin:round}
+      .box {fill:white;stroke:#bfced9;stroke-width:1.6}
+      .option {fill:#eef9f6;stroke:#80bfaf;stroke-width:1.6}
+      .rule {stroke:#c9d9e2;stroke-width:1.4}
+    </style>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M1 1L9 5L1 9" fill="none" stroke="#59758c" stroke-width="1.6"/></marker>
+    <g id="file" stroke="#1767b7" stroke-width="2.3" stroke-linejoin="round" fill="none">
+      <path d="M0 0H22L33 11V42H0Z M22 0V11H33 M7 19H25 M7 26H25 M7 33H18"/>
+    </g>
+  </defs>
+  <rect width="1200" height="1080" fill="#f6f9fc"/>
+  <text x="42" y="60" class="title">Unity 可插拔构建管线</text>
+  <text x="1158" y="56" text-anchor="end" class="small">仓库设计  /  unity-ci @ 1853adf</text>
+  <text x="43" y="99" class="sub">共享库固定执行顺序，项目通过配置选择策略，通过回调实现自己的导出逻辑。</text>
+  <!-- Configuration inputs -->
+  <g transform="translate(42 128)">
+    <rect class="box" width="356" height="102" rx="12"/>
+    <use href="#file" x="23" y="30"/>
+    <text x="77" y="40" class="head blue">Jenkinsfile</text>
+    <text x="77" y="74" class="sub">固定库版本，选 job 和 profile</text>
+  </g>
+  <g transform="translate(422 128)">
+    <rect class="box" width="356" height="102" rx="12"/>
+    <use href="#file" x="23" y="30"/>
+    <text x="77" y="40" class="head blue">项目配置 · jobs/*.yml</text>
+    <text x="77" y="74" class="sub">源码、Unity 入口、渠道覆盖</text>
+  </g>
+  <g transform="translate(802 128)">
+    <rect class="box" width="356" height="102" rx="12"/>
+    <use href="#file" x="23" y="30"/>
+    <text x="77" y="40" class="head blue">策略 · profiles.yml</text>
+    <text x="77" y="74" class="sub">平台、归档、交付与隔离规则</text>
+  </g>
+  <path class="link" d="M220 230V262"/>
+  <path class="link" d="M600 230V262"/>
+  <path class="link" d="M980 230V262"/>
+  <!-- Stable orchestration -->
+  <rect x="42" y="266" width="1116" height="110" rx="12" fill="#143653"/>
+  <text x="70" y="310" class="head light">unityCompatibility</text>
+  <text x="70" y="344" class="soft">共享编排</text>
+  <path d="M340 285V357" stroke="#50728d" stroke-width="1.5"/>
+  <text x="375" y="310" class="head light">解析配置，校验作业</text>
+  <text x="375" y="344" class="soft">compatibilityProfile 生成 spec</text>
+  <path d="M698 320H754L744 311M754 320L744 329" fill="none" stroke="#a2cce8" stroke-width="2.6"/>
+  <text x="790" y="310" class="head light">选择工作区，检出源码</text>
+  <text x="790" y="344" class="soft">build 记录本次构建状态</text>
+  <path class="link" d="M600 376V410"/>
+  <!-- Export contract and project callbacks -->
+  <rect x="42" y="414" width="1116" height="168" rx="12" class="box"/>
+  <text x="70" y="454" class="head">Unity 导出</text>
+  <text x="213" y="453" class="sub">unity.method 调用游戏入口</text>
+  <path class="link" d="M478 445H526"/>
+  <text x="548" y="453" class="mono blue">ProjectExporter.Export</text>
+  <text x="808" y="452" class="small">接入 UPM 的项目</text>
+  <path class="rule" d="M70 474H1130"/>
+  <text x="70" y="513" class="teal" font-weight="600">导出准备</text>
+  <text x="204" y="513">applySettings　→　切换平台　→　buildAssetBundles　→　preparePlayer（可选）</text>
+  <text x="70" y="553" class="blue" font-weight="600">导出结果</text>
+  <text x="204" y="553">原生工程 ＋ 构建信息　｜　启用清单时校验 unity-export.json，否则读取工程和 Env.txt</text>
+  <!-- Platform dispatch, mutually exclusive -->
+  <path class="rail" d="M600 582V608 M314 608H886"/>
+  <path class="link" d="M314 608V634"/>
+  <path class="link" d="M886 608V634"/>
+  <rect x="510" y="592" width="180" height="31" rx="4" fill="#f6f9fc"/>
+  <text x="600" y="615" class="small" text-anchor="middle">按目标平台打包</text>
+  <g transform="translate(42 638)">
+    <rect class="option" width="545" height="150" rx="12"/>
+    <text x="26" y="40" class="head teal">Android</text>
+    <text x="520" y="39" class="mono teal" text-anchor="end">compatibilityAndroid</text>
+    <text x="26" y="79">Gradle 构建 AAB 和 APK</text>
+    <path d="M26 98H519" stroke="#b5dcd3"/>
+    <text x="26" y="130" class="sub">可选渠道　FileTool、Firebase 符号配置、NAS</text>
+  </g>
+  <g transform="translate(613 638)">
+    <rect class="option" width="545" height="150" rx="12"/>
+    <text x="26" y="40" class="head teal">iOS</text>
+    <text x="520" y="39" class="mono teal" text-anchor="end">compatibilityIos</text>
+    <text x="26" y="79">legacy 或 shared → Ad Hoc IPA，可加 App Store IPA</text>
+    <path d="M26 98H519" stroke="#b5dcd3"/>
+    <text x="26" y="130" class="sub">可选渠道　FileTool（Ad Hoc）· TestFlight（商店包）</text>
+  </g>
+  <path class="link" d="M314 788V821"/>
+  <path class="link" d="M886 788V821"/>
+  <!-- Policy, not a chronological ordering of individual uploads -->
+  <rect x="42" y="825" width="1116" height="180" rx="12" class="box"/>
+  <text x="70" y="864" class="head">归档、分发与通知</text>
+  <text x="1130" y="863" text-anchor="end" class="mono blue">compatibilityDelivery</text>
+  <path class="rule" d="M70 882H1130 M411 898V985 M789 898V985"/>
+  <text x="70" y="921" class="head blue">live · 正式构建</text>
+  <text x="70" y="961" class="sub">按配置归档，执行启用的渠道</text>
+  <text x="442" y="921" class="head teal">skip · 隔离验包</text>
+  <text x="442" y="961" class="sub">归档产物，跳过交付和通知</text>
+  <text x="820" y="921" class="head teal">record · 隔离验收</text>
+  <text x="820" y="961" class="sub">归档并模拟已启用渠道，不外发</text>
+  <text x="42" y="1050" class="small">扩展边界　已有策略和渠道可通过 YAML 组合。新增平台或渠道需要修改共享库，并补充离线回归。</text>
+</svg>
