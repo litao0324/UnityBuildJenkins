@@ -1,0 +1,31 @@
+job: Traffic_iOS
+project: Traffic
+platform: ios
+profile: ios-release
+agent: built-in
+notifyUrl: http://127.0.0.1:8050/inform.php
+notification:
+  changeHeader: '🚗Last Change:'
+source:
+  url: git@github.com:KKMobile/Traffic.git
+  credentialsId: MavericksCI
+  defaultBranch: origin/CI_MASTER
+  timeout: 30
+  gitTimeout: 30
+  depth: 10
+unity:
+  metadata: manifest
+ios:
+  desktopDirectory: AutoTraffic
+  outputAssignment: 'output_path=~/Desktop/AutoTraffic'
+  stages:
+    - name: Build AppStore
+      mode: AppStore
+      appStoreOnly: true
+    - name: Build AdHoc
+      mode: AdHoc
+  ipaBaseName: TrafficParking
+  adHocPrefix: Traffic
+  bundleId: traffic.parking.jam.escape.car3d.games.ios
+  appId: '6502278761'
+  uploadTool: UploadAppStoreToolOrangeOne.sh

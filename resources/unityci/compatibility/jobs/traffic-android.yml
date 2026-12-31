@@ -1,0 +1,28 @@
+job: Traffic
+project: Traffic
+platform: android
+profile: android-internal
+agent: built-in
+notifyUrl: http://127.0.0.1:8050/inform.php
+notification:
+  changeHeader: '🚗Last Change:'
+source:
+  url: git@github.com:KKMobile/Traffic.git
+  credentialsId: MavericksCI
+  defaultBranch: origin/CI_MASTER
+  timeout: 30
+  gitTimeout: 30
+  depth: 10
+unity:
+  version: 2022.3.62f2
+  method: BuildExportor.ExportAndroid
+  metadata: manifest
+android:
+  gradle: gradle813
+delivery:
+  nas:
+    enabled: false
+  firebaseSymbols:
+    enabled: true
+parameters:
+  order: [IS_CUSTOM_VERSION, VERSION_NAME, VERSION_CODE, ENV_NAME, NET_ENV_NAME, REMOTE_BRANCH_NAME]

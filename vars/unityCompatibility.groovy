@@ -139,16 +139,26 @@ private void restoreUnityLibrary(Map spec, Map build) {
 }
 
 private String checkoutSource(Map source, String branch, String revision, boolean isolated) {
-    if (!isolated && !source.gitTimeout && !revision) {
+    if (!isolated && !source.gitTimeout && !source.depth && !revision) {
         return git(branch: branch, credentialsId: source.credentialsId, url: source.url).GIT_COMMIT
     }
     int minutes = source.gitTimeout ?: 30
+    Map remote = [credentialsId: source.credentialsId, url: source.url]
+    Map options = [$class: 'CloneOption', shallow: false, noTags: false, reference: '', timeout: minutes]
+    // Keep single-branch polling and shallow fetches for jobs that already use them.
+    if (source.depth && !isolated && !revision) {
+        if (!(source.depth instanceof Integer) || source.depth < 1 || branch.contains(':') || branch.contains('*')) {
+            error('无效的浅检出深度或分支')
+        }
+        remote.refspec = "+refs/heads/${branch}:refs/remotes/origin/${branch}"
+        options += [shallow: true, depth: source.depth, noTags: true, honorRefspec: true]
+    }
     Map result = checkout(scm: [
         $class: 'GitSCM',
         branches: [[name: revision ?: "*/${branch}"]],
-        userRemoteConfigs: [[credentialsId: source.credentialsId, url: source.url]],
+        userRemoteConfigs: [remote],
         extensions: [
-            [$class: 'CloneOption', shallow: false, noTags: false, reference: '', timeout: minutes],
+            options,
             [$class: 'CheckoutOption', timeout: minutes]
         ]
     ], poll: !isolated, changelog: !isolated)
@@ -395,7 +405,8 @@ private String describeChanges(Map spec, Map build) {
             build.shareUrl ? "成都内网apk链接：${build.shareUrl}\n" :
                 '成都 NAS APK 已上传并校验，可从共享文件夹获取；分享链接暂不可用。\n'
     }
-    String header = spec.delivery.nas.enabled ? '🧩Last Change:' : spec.platform == 'ios' ? '🀄Last Change:' : '🔠Last Change:'
+    String header = spec.notification.changeHeader ?:
+        (spec.delivery.nas.enabled ? '🧩Last Change:' : spec.platform == 'ios' ? '🀄Last Change:' : '🔠Last Change:')
     String changes = ''
     for (def changeSet : currentBuild.changeSets) {
         changeSet.items.eachWithIndex { item, index ->
