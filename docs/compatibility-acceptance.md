@@ -22,7 +22,7 @@
 
 ## 新项目配置清单
 
-复制最接近的同平台作业配置，并登记作业名、工程目录、平台、节点、游戏仓库、凭据 ID 与默认分支。核对 Unity 编辑器版本及导出方法、Gradle 工具名或 CocoaPods 和 Xcode 签名设置。用首个成功导出确认产物路径、包标识和命名格式，再登记分发工具与通知地址、参数顺序和必要的覆盖项。iOS 项目的通用默认值在 [ios.yml](../resources/unityci/compatibility/ios.yml)。新项目在自己的作业配置中声明打包阶段、工作区输出重定位规则、IPA 名称及上传工具。验收 Jenkinsfile 使用原项目配置 ID 调用 `unityAcceptance`。普通隔离作业使用 `unityCompatibility(job: id, isolated: true)`。
+复制最接近的同平台作业配置，并登记作业名、工程目录、平台、节点、游戏仓库、凭据 ID 与默认分支。核对 Unity 编辑器版本及导出方法、Gradle 工具名或 CocoaPods 和 Xcode 签名设置。用首个成功导出确认产物路径、包标识和命名格式，再登记分发工具与通知地址、参数顺序和必要的覆盖项。iOS 项目的通用默认值在 [ios.yml](../resources/unityci/compatibility/ios.yml)。新项目在自己的作业配置中声明打包阶段、工作区输出重定位规则、IPA 名称及上传工具。在 `pipelines/` 下按项目和平台命名 Jenkinsfile。正式和测试作业都调用 `unityCompatibility(job: id, profile: name)`，按[入口表](../README.md#jenkins-作业与脚本路径)选择 profile。
 
 ## 查看或同步项目作业
 
@@ -46,13 +46,15 @@ new GroovyShell(loader, cfg).evaluate(
 2. `initialize` 按项目 YAML 的 `job` 创建管理员专用的新作业并提交仅检出的首次构建。首次构建成功或已排队时，重复初始化会跳过。作业的首次检出只触及 `scm-bootstrap` 子目录。
 3. `verify` 调用控制器的 Git Parameter 分支列表接口并校验默认分支。失败时检查首次检出和 Git 凭据后重试。
 4. `install` 只在明确切换正式作业时执行。先确认作业空闲，已保存原配置且已有成功构建。除 `targets` 外，在 Binding 中明确指定镜像上已验证的 `libraryVersion` 标签或完整提交号。安装生成的内联脚本固定该版本并调用 `unityCompatibility(job: id)`，不接收 `pipelineScm`。确认原表单、触发器和权限不变。
-5. 验收作业继续从本机只读镜像 `git://127.0.0.1:9419/JenkinsBuild.git` 的 `main` 分支检出原有 Jenkinsfile。更新入口时一并推送对应的共享库标签，无需运行正式安装脚本。
+5. 验收作业从本机只读镜像 `git://127.0.0.1:9419/JenkinsBuild.git` 的 `main` 分支检出 Jenkinsfile。升级时按[切换与回退](../README.md#切换与回退)同时核对镜像版本、共享库提交和 Script Path，无需运行正式安装脚本。
 
 ## 当前隔离验收
 
-四个入口均使用 `unityAcceptance(job: id)`。选择 `origin/JenkinsBuild_Test` 时启用导出清单，其他分支按项目配置运行。可传 `revision` 固定源码。记录交付时传 `recordDelivery: true`，模拟 NAS 失败时再传 `nasFailure: true`。
+四个测试作业使用 `android-test` 或 `ios-test`，默认只归档。选择 `origin/JenkinsBuild_Test` 时启用导出清单，其他分支按项目配置运行。可传 `revision` 固定游戏源码。要核对交付参数，改用同平台的 `android-delivery-test` 或 `ios-delivery-test`。下例只在启用 NAS 的独立 Android 交付验收中模拟失败。
 
-包含恢复配置的共享库也支持 `unityCompatibility(job: id, profile: 'ios-test')` 等[显式测试配置](../README.md#通用构建入口)。两种入口使用同一套隔离和交付记录逻辑。固定在旧版本的作业仍按原入口运行。
+```groovy
+unityCompatibility(job: 'hexasort-android', profile: 'android-delivery-test', nasFailure: true)
+```
 
 ## 测试作业切换到 SCM
 
@@ -73,7 +75,7 @@ new GroovyShell(loader, cfg).evaluate(
 - Android 核对 APK、AAB 的包标识、版本和签名，再核对 FileTool 的参数顺序。自定义版本应覆盖版本号和环境，前端选 `Prod` 时后台也使用 `Prod`。读取已导出的 `Env.txt` 时，Jenkins 按两位分别记录环境，文件值 `10` 对应 `Prod / Sandbox`。
 - iOS 调用来源分支的 `AutoBuild.sh`。测试工作区内的脚本副本将输出根目录改为测试目录，供同机并行保护正式导出。打开 `BUILD_APPSTORE` 时应产出 Ad Hoc 和 App Store 两个 IPA，关闭时仅归档 Ad Hoc IPA。日常测试跳过 TestFlight，启用交付记录时通过替身记录商店包的上传调用。
 - HexaSort 的 Firebase 配置使用工作区 JSON。NAS 测试替身位于相同阶段。成功构建归档 `nas-upload-result.json`，模拟客户端失败时仍执行后续阶段，NAS 阶段显示 `FAILURE`，构建显示 `UNSTABLE`。
-- 使用 `recordDelivery: true` 核对调用参数时，以归档里的本机替身记录为依据。真实发布与正式切换须按[实施计划](jenkins-build-plan.md)继续验收。
+- 使用交付验收 profile 核对调用参数时，以归档里的本机替身记录为依据。真实发布与正式切换须按[实施计划](jenkins-build-plan.md)继续验收。
 
 ## iOS 新配置验收范围
 

@@ -11,11 +11,12 @@
 以下示例供后续获准运行 Jenkins 时使用。需要先加载固定版本的共享库，并在独立作业运行。Traffic 的游戏提交须支持导出清单。
 
 ```groovy
-unityAcceptance(job: 'traffic-ios', revision: '22ba793d109684c7315986fe6fd8cd9d20a27d55',
-    ios: [buildEngine: 'shared', exportOptionsSource: 'generated'], recordDelivery: true)
+unityCompatibility(job: 'traffic-ios', profile: 'ios-delivery-test',
+    revision: '22ba793d109684c7315986fe6fd8cd9d20a27d55',
+    ios: [buildEngine: 'shared', exportOptionsSource: 'generated'])
 ```
 
-`recordDelivery` 只写调用记录。关闭 `BUILD_APPSTORE` 时仅生成 Ad Hoc，打开时发布型 profile 生成双包。iOS 前后台环境独立读取。关闭 `IS_CUSTOM_VERSION` 时采用 Unity 值，打开时核对表单与导出值。两种情况下构建号均为本次 `BUILD_ID`。共享脚本检查应用和全部扩展的版本、Bundle ID、签名、描述文件、授权和可执行文件 UUID。
+`ios-delivery-test` 仅记录交付调用，日常验包用 `ios-test` 跳过交付。关闭 `BUILD_APPSTORE` 时仅生成 Ad Hoc，打开时发布型 profile 生成双包。iOS 前后台环境独立读取。关闭 `IS_CUSTOM_VERSION` 时采用 Unity 值，打开时核对表单与导出值。两种情况下构建号均为本次 `BUILD_ID`。共享脚本检查应用和全部扩展的版本、Bundle ID、签名、描述文件、授权和可执行文件 UUID。
 
 ## 离线回归
 

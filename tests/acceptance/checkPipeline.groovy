@@ -99,9 +99,9 @@ def reject = { body ->
     try { body(); assert false : 'should have failed' } catch (IllegalArgumentException expected) { }
 }
 def core=binding.unityCompatibility
-def acceptance=binding.unityAcceptance
 String out='compatibility-output/101/'
-for (String id in entryScripts.keySet()) {
+for (String id in ['arrowout-android','arrowout-ios','hexasort-android','hexasort-ios']) {
+    String platform = id.endsWith('-ios') ? 'ios' : 'android'
     for (branch in [null,'origin/CI_MASTER','origin/other','origin/JenkinsBuild_Test','JenkinsBuild_Test']) {
         for (store in [true,false]) {
             reset(id,branch,store)
@@ -113,6 +113,7 @@ for (String id in entryScripts.keySet()) {
             assert ctx.stages.contains('Get VersionName')==!ctx.manifest
             assert ctx.archives.any { it.contains('packages/*') }
             def result=ctx.files[out+'build-manifest.json']
+            assert result.profile==platform+'-test'
             assert result.execution=='isolated' && result.deliveryMode=='skip'
             assert result.appStore==(store && ctx.ios)
             assert !ctx.files.containsKey(out+'delivery-calls.json')
@@ -124,33 +125,33 @@ for (String id in entryScripts.keySet()) {
             }
         }
     }
-    reset(id,'origin/JenkinsBuild_Test',true)
-    core.call(job:id,isolated:true)
-    assert !ctx.manifest && ctx.workspace && ctx.live.empty
+    reset(id,'origin/CI_MASTER',true)
+    core.call(job:id,profile:platform+'-test',metadata:'manifest')
+    assert ctx.manifest && ctx.workspace && ctx.live.empty
     reset(id,'origin/JenkinsBuild_Test',true)
     reject { core.call(job:id) }
-    reject { core.call(job:id,isolated:'false') }
+    reject { core.call(job:id,isolated:true) }
     reject { core.call(job:id,nasFailure:true) }
-    reject { core.call(job:id,isolated:true,metadata:'unknown') }
+    reject { core.call(job:id,profile:platform+'-test',metadata:'unknown') }
     reject { binding.compatibilityDelivery.file([:], [isolated:true, deliveryMode:'live'], 'mock.apk') }
     reject { binding.compatibilityDelivery.notify([:], [isolated:false, deliveryMode:'skip']) }
-    reject { acceptance.call(job:id,nasFailure:true) }
+    reject { core.call(job:id,recordDelivery:true) }
     binding.env.JOB_NAME=ctx.job
-    reject { acceptance.call(job:id) }
+    reject { entryScripts[id].run() }
     reject { core.call(job:id,metadata:'manifest') }
     reject { core.call(job:id,revision:'a'*40) }
     core.call(job:id)
     assert !ctx.workspace && !ctx.manifest && !ctx.symbols
     assert ctx.live.size()==(id=='hexasort-android'?4:3)
     reset(id,'origin/JenkinsBuild_Test',true)
-    acceptance.call(job:id,recordDelivery:true,revision:'a'*40)
+    core.call(job:id,profile:platform+'-delivery-test',revision:'a'*40)
     assert ctx.checkout=='a'*40 && ctx.live.empty
     assert ctx.files[out+'delivery-calls.json']*.tool==(ctx.ios ? ['TestFlight','FileTool','Notification'] :
         id=='hexasort-android'?['FileTool','FileTool','NAS','Notification']:['FileTool','FileTool','Notification'])
     if (id=='hexasort-android') {
         assert ctx.files[out+'firebase-symbols.json'] && ctx.files[out+'nas-upload-result.json']
         reset(id,'origin/CI_MASTER',false)
-        acceptance.call(job:id,recordDelivery:true,nasFailure:true)
+        core.call(job:id,profile:platform+'-delivery-test',nasFailure:true)
         assert ctx.unstable && ctx.live.empty && !ctx.files[out+'build-manifest.json'].nasVerified
     }
     reset(id,'origin/JenkinsBuild_Test',true)
@@ -161,11 +162,11 @@ for (String id in entryScripts.keySet()) {
     println "${id}: isolation, branch selection, production guard, delivery and failure handling OK"
 }
 
-for (String id in productionScripts.keySet()) {
+for (String id in ['traffic-android','traffic-ios']) {
     for (boolean store in [false, true]) {
         reset(id, 'origin/JenkinsBuild_Test', store)
         binding.env.JOB_NAME = ctx.job
-        productionScripts[id].run()
+        entryScripts[id].run()
         assert !ctx.workspace && ctx.manifest && ctx.exports == 1 && !ctx.symbols
         assert !ctx.stages.intersect(['Get VersionName', 'Get EnvName', 'Upload APK to NAS'])
         assert ctx.files['notification-route.txt'].contains('🚗Last Change:')
@@ -192,15 +193,15 @@ for (String id in productionScripts.keySet()) {
         reset(id, branch, false)
         binding.env.JOB_NAME = ctx.job
         ctx.suffix = '{}'
-        reject { productionScripts[id].run() }
+        reject { entryScripts[id].run() }
         assert ctx.checkout == (branch ? '*/feature/example' : '*/CI_MASTER')
         assert ctx.manifest && !ctx.live
     }
     reset(id, 'origin/JenkinsBuild_Test', false)
-    reject { productionScripts[id].run() }
+    reject { entryScripts[id].run() }
     binding.env.JOB_NAME = ctx.job
     ctx.suffix = '{}'
-    reject { productionScripts[id].run() }
+    reject { entryScripts[id].run() }
     assert !ctx.live && !ctx.stages.intersect(['Pos install', 'Build apk', 'ArchiveArtifacts'])
     println "${id}: production SCM, manifest validation and delivery routing OK"
 }
@@ -214,7 +215,7 @@ for (String id in ['arrowout-ios','traffic-ios','hexasort-ios']) {
             if (!custom) binding.params.VERSION_NAME='9.9.9'
             ctx.network='Sandbox'
             ctx.bits='10'
-            core.call(job:id,isolated:true,ios:switches)
+            core.call(job:id,profile:'ios-test',ios:switches)
             assert ctx.modes==[store?'Both':'AdHoc'] && ctx.live.empty && ctx.symbols
             assert ctx.archives.any { it.contains('logs/**') }
             assert ctx.files[out+'build-manifest.json'].network=='Sandbox'
@@ -222,17 +223,17 @@ for (String id in ['arrowout-ios','traffic-ios','hexasort-ios']) {
         }
     }
     reset(id,'origin/CI_MASTER',true)
-    reject { core.call(job:id, isolated:true, ios:switches) } // requested Sandbox, got Prod
+    reject { core.call(job:id, profile:'ios-test', ios:switches) } // requested Sandbox, got Prod
     assert !ctx.modes && !ctx.live
     reset(id,'origin/CI_MASTER',true)
     binding.params.IS_CUSTOM_VERSION=false
     ctx.failBuild=true
-    reject { core.call(job:id, isolated:true, ios:switches) }
+    reject { core.call(job:id, profile:'ios-test', ios:switches) }
     assert ctx.archives.any { it.contains('logs/**') } && !ctx.live && ctx.modes==['Both']
     reset(id,'origin/CI_MASTER',true)
-    reject { core.call(job:id,isolated:true,ios:[buildEngine:'legacy',exportOptionsSource:'generated']) }
-    reject { core.call(job:id,isolated:true,ios:[buildEngine:'unknown']) }
-    reject { core.call(job:id,isolated:true,ios:[uploadTool:'other']) }
+    reject { core.call(job:id,profile:'ios-test',ios:[buildEngine:'legacy',exportOptionsSource:'generated']) }
+    reject { core.call(job:id,profile:'ios-test',ios:[buildEngine:'unknown']) }
+    reject { core.call(job:id,profile:'ios-test',ios:[uploadTool:'other']) }
     binding.env.JOB_NAME=ctx.job
     reject { core.call(job:id,ios:switches) }
     for (String failAt in ['COMPAT_UPLOAD_TOOL','FileTool']) {
@@ -254,7 +255,7 @@ for (id in ['arrowout-ios','traffic-ios','hexasort-ios']) {
     reset(id,'origin/CI_MASTER',true)
     ctx.bits='10'
     ctx.network='Sandbox'
-    core.call(job:id,isolated:true,ios:[buildEngine:'shared',exportOptionsSource:'generated'])
+    core.call(job:id,profile:'ios-test',ios:[buildEngine:'shared',exportOptionsSource:'generated'])
     def config=ctx.files[out+'tools/config.json']
     assert config.export.methods.AppStore=='app-store-connect' && config.export.uploadSymbols==false
     assert config.exportOptionsSource=='generated' && config.signing.targets.size()==2
@@ -263,6 +264,13 @@ for (id in ['arrowout-ios','traffic-ios','hexasort-ios']) {
         assert config.export.overrides.AdHoc.uploadSymbols==null
     }
     def raw = yaml.load(new File("resources/unityci/compatibility/jobs/${id}.yml").text)
+    // An isolated profile cannot grant App Store exports to an Ad Hoc-only job.
+    for (String selected in ['ios-test','ios-delivery-test']) {
+        def adhoc = profile.resolve(raw + [profile:'ios-adhoc'], selected)
+        assert !adhoc.allowAppStore && !adhoc.delivery.testFlight.enabled
+        assert adhoc.execution=='isolated' && adhoc.archive
+        reject { profile.resolve(raw + [profile:selected]) }
+    }
     raw.ios.buildEngine='shared'
     raw.ios.remove('stages')
     assert profile.resolve(raw).ios.buildEngine=='shared'
@@ -278,7 +286,7 @@ for (String id in ['arrowout-ios', 'traffic-ios', 'hexasort-ios']) {
         binding.params.ENV_NAME=bits[0]=='1'?'Prod':'Sandbox'
         ctx.network=binding.params.NET_ENV_NAME=bits[1]=='1'?'Prod':'Sandbox'
         ctx.front=binding.params.ENV_NAME
-        acceptance.call(job:id,ios:[buildEngine:'shared',exportOptionsSource:'generated'],recordDelivery:true)
+        core.call(job:id,profile:'ios-delivery-test',ios:[buildEngine:'shared',exportOptionsSource:'generated'])
         def result=ctx.files[out+'build-manifest.json']
         assert result.environment==ctx.front && result.network==ctx.network
         def calls=ctx.files[out+'delivery-calls.json']
@@ -289,7 +297,7 @@ for (String id in ['arrowout-ios', 'traffic-ios', 'hexasort-ios']) {
     }
     reset(id,'origin/CI_MASTER',false)
     ctx.files[out[0..-2]]='existing attempt'
-    reject { core.call(job:id, isolated:true, ios:[buildEngine:'shared']) }
+    reject { core.call(job:id, profile:'ios-test', ios:[buildEngine:'shared']) }
     assert ctx.exports==0 && !ctx.archives && !ctx.live
     println "${id}: 00/01/10/11, recorded delivery and stale output rejection OK"
 }
@@ -328,10 +336,20 @@ for (String id in ['arrowout-android','hexasort-android','traffic-android','arro
     reject { core.call(job:id,profile:daily,isolated:false) }
     reject { core.call(job:id,profile:daily,nasFailure:true) }
     reject { core.call(job:id,profile:daily,nasFailure:'false') }
+    reject { core.call(job:id,profile:daily,deliveryMode:'live') }
+    reject { core.call(job:id,profile:daily,execution:'standard') }
+    reject { core.call(job:id,profile:daily,recordDelivery:true) }
     binding.env.JOB_NAME=ctx.job
     reject { core.call(job:id,profile:daily) }
+    reject { core.call(job:id,profile:platform+'-delivery-test') }
+    reject { core.call(job:id,profile:ctx.ios?'ios-adhoc':'android-build-only') }
+    String standard = ctx.ios ? 'ios-release' : 'android-internal'
+    reject { core.call(job:id,profile:standard,nasFailure:false) }
+    reject { core.call(job:id,profile:standard,revision:'a'*40) }
     assert ctx.exports==0 && !ctx.live
-    println "${id}: restored test profiles, delivery recording and production guards OK"
+    core.call(job:id,profile:standard)
+    assert ctx.exports==1 && !ctx.workspace && ctx.live && !ctx.files[out+'delivery-calls.json']
+    println "${id}: standard and test profiles, delivery recording and production guards OK"
 }
 reset('hexasort-android','origin/CI_MASTER',false)
 core.call(job:'hexasort-android',profile:'android-delivery-test',nasFailure:true)

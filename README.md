@@ -1,6 +1,6 @@
 # UnityBuildJenkins
 
-此仓库维护 Jenkins 的 `unity-ci` 共享库、Traffic 的正式入口、ArrowOut 与 HexaSort 的兼容构建入口和参数配置。
+此仓库维护 Jenkins 的 `unity-ci` 共享库，以及 Traffic、ArrowOut 和 HexaSort 的构建入口与参数配置。
 
 ## 开发与验收
 
@@ -17,10 +17,8 @@
 
 | 目录 | 用途 |
 | --- | --- |
-| `pipelines/production/` | Traffic 的 Android、iOS 正式入口，固定共享库提交 |
-| `pipelines/compatibility/` | ArrowOut 和 HexaSort 各自的 Android、iOS 测试入口 |
-| `vars/` | 通用构建、项目配置、平台打包与真实交付。独立的 `unityAcceptance.groovy` 仅供验收作业调用 |
-| `src/acceptance/` | 临时分支规则、交付记录和 NAS 故障模拟 |
+| `pipelines/` | 按项目和平台命名的 Jenkinsfile，统一调用 `unityCompatibility` |
+| `vars/` | 解析 profile、运行构建、打包、交付及模拟交付 |
 | `tests/acceptance/` | 离线管线回归与 iOS 符号隔离核验工具 |
 | `tests/ios/` | iOS 历史基线核对、打包、签名、导出配置和缓存测试 |
 | `resources/unityci/compatibility/` | 项目 YAML、共用参数、profile 和 iOS 符号上传隔离脚本 |
@@ -33,43 +31,50 @@
 
 退役工作区归档在 `~/.jenkins/workspace-archive/` 下。按日期查阅其中的 `README.md` 即可核对归档原因、原路径和恢复方式。
 
-## Traffic 正式作业
-
-`Traffic` 和 `Traffic_iOS` 使用 Pipeline script from SCM，从 `https://github.com/litao0324/UnityBuildJenkins.git` 读取 [Android](pipelines/production/traffic-android.Jenkinsfile) 和 [iOS](pipelines/production/traffic-ios.Jenkinsfile) 入口。作业的 SCM 版本和入口中的全局共享库 `unity-ci` 均固定到 GitHub 提交。升级时先提交共享库，再更新两个入口中的库提交号，最后更新作业的 SCM 版本。不要用下文的内联安装方式覆盖这两个入口。
-
-游戏源码仓库由参数 `REMOTE_BRANCH_NAME` 选择分支，默认 `origin/CI_MASTER`。两个作业始终校验 Unity 导出清单，所选分支需要支持 manifest。目前验证分支为 `origin/JenkinsBuild_Test`。Android 使用 `android-internal`，开启 Firebase 符号配置，关闭 NAS。iOS 使用 `ios-release`，勾选 `BUILD_APPSTORE` 时依次执行 AppStore 和 AdHoc 打包并交付 TestFlight 和 Ad Hoc，否则只分发 Ad Hoc。
-
-## Jenkins 测试入口
-
-四个按项目及平台划分的测试作业通过 **Pipeline script from SCM** 读取本机 Git 镜像 `git://127.0.0.1:9419/JenkinsBuild.git` 的 `main` 分支。四个入口均启用轻量检出，Jenkinsfile 固定共享库版本并调用独立的 `unityAcceptance` 入口。共享库按项目、Unity 版本和平台查找本机构建缓存，表单的分支下拉查询各自的游戏源码仓库。
-
-| 作业 | Script Path |
-| --- | --- |
-| `ArrowOut_Test` | [pipelines/compatibility/arrowout-android.Jenkinsfile](pipelines/compatibility/arrowout-android.Jenkinsfile) |
-| `ArrowOut_iOS_Test` | [pipelines/compatibility/arrowout-ios.Jenkinsfile](pipelines/compatibility/arrowout-ios.Jenkinsfile) |
-| `HexaSort_Test` | [pipelines/compatibility/hexasort-android.Jenkinsfile](pipelines/compatibility/hexasort-android.Jenkinsfile) |
-| `HexaSort_iOS_Test` | [pipelines/compatibility/hexasort-ios.Jenkinsfile](pipelines/compatibility/hexasort-ios.Jenkinsfile) |
-
-这四个 SCM 路径仅供既有验收作业使用。`v0.6.0-test.15` 将临时分支选择和交付替身集中在 [UnityAcceptance](src/acceptance/UnityAcceptance.groovy)。选中 `origin/JenkinsBuild_Test` 时启用清单，其他分支遵循项目配置。日常打包只归档。验收分支可调用 `unityAcceptance(job: 'hexasort-android', recordDelivery: true, nasFailure: true)` 验证 NAS 失败。固定源码时可另传 `revision`。
-
-使用内联入口的正式接入由[同步脚本](jenkins/compatibility/sync-jobs.groovy)按项目 YAML 的 `job` 定位。安装时显式传入 `targets` 和已验证的 `libraryVersion`，生成固定版本的内联入口，仅调用 `unityCompatibility(job: '项目配置 ID')`。已有正式作业不会随镜像更新自动切换。
-
 ## 通用构建入口
 
-iOS 共享打包脚本的开关、隔离验证步骤和限制见[本机验收记录](docs/ios-build-acceptance.md)。当前配置保持 `legacy + project`。正式作业没有切换，单独的 App Store 模式只在脚本层开放。
+每个 Jenkinsfile 固定 `unity-ci` 共享库的提交号。用 `job` 选取[项目配置](resources/unityci/compatibility/jobs/)，用 [profile](resources/unityci/compatibility/profiles.yml) 选择执行方式。同一项目可在不同作业中使用不同的 profile。
 
-| 调用场景 | 加载固定版本的共享库后，选择一个入口 |
-| --- | --- |
-| 正式作业，执行项目默认的构建和交付组合 | `unityCompatibility(job: 'arrowout-android')` |
-| 独立作业，仅打包和归档 | `unityCompatibility(job: 'arrowout-android', isolated: true)` |
-| 独立作业，显式选择日常验包配置 | `unityCompatibility(job: 'hexasort-ios', profile: 'ios-test')` |
-| 独立作业，模拟项目实际启用的交付步骤 | `unityCompatibility(job: 'hexasort-android', profile: 'android-delivery-test', nasFailure: true)` |
+```groovy
+// 在 Traffic_iOS 正式作业中运行
+unityCompatibility(job: 'traffic-ios', profile: 'ios-release')
+```
 
-隔离执行在 `@isolated` 工作区运行，禁用真实分发、通知、Firebase 配置更新和 iOS 符号上传。iOS 保留项目的 `BUILD_APPSTORE` 能力。固定提交 `revision` 和清单覆盖 `metadata: 'manifest'` 仅适用于隔离调用。正式作业只读取项目 YAML 中的 `unity.metadata`。省略该字段时读取原有版本和环境文件，启用清单后严格校验，失败即停止打包。归档的 `build-manifest.json` 中 `profile` 为项目配置名，隔离和交付状态分别看 `execution` 和 `deliveryMode`。
+```groovy
+// 在独立测试作业中运行
+unityCompatibility(job: 'traffic-ios', profile: 'ios-test')
+```
 
-显式 `profile` 仅接受同平台的隔离配置。`android-test`、`ios-test` 跳过交付，`android-delivery-test`、`ios-delivery-test` 使用替身记录项目原有交付步骤。清单中的 `profile` 记录实际选择。正式作业不能使用测试入口，测试配置也不能与 `isolated: false` 同用。以上调用需要包含这些配置的共享库版本，不会自动改变已固定版本的 Jenkins 作业。
+| 用途 | Android | iOS | 交付行为 |
+| --- | --- | --- | --- |
+| 正式构建 | `android-internal`、`android-build-only` | `ios-release`、`ios-adhoc` | 按项目 YAML 和 profile 执行 |
+| 日常验包 | `android-test` | `ios-test` | 归档产物，跳过分发和通知 |
+| 交付验收 | `android-delivery-test` | `ios-delivery-test` | 归档产物，记录项目启用的交付步骤，不对外发送 |
 
-显式测试配置和现有 `unityAcceptance` 入口共用 `vars/unityAcceptance.groovy` 和 `src/acceptance/`。离线回归使用 JDK 17 和本机 Jenkins 依赖，运行 `tests/acceptance/run.sh`。
+正式构建校验 Jenkins 作业全名和项目 YAML 中的默认 profile。旧内联入口省略 `profile` 时继续使用该默认值。正式作业拒绝测试 profile，独立测试作业也不能使用正式 profile。测试必须匹配平台，不能扩大项目的 App Store 打包权限。
+
+测试构建使用 `@isolated` 工作区，禁用真实分发、通知、Firebase 配置更新和 iOS 符号上传。选择游戏源码分支 `JenkinsBuild_Test` 时启用导出清单，其他分支遵循项目配置。仅测试构建可传入 `revision` 固定源码、用 `metadata: 'manifest'` 启用清单或覆盖 iOS 打包开关。清单校验失败时停止打包。归档的 `build-manifest.json` 记录实际使用的 `profile`、`execution` 和 `deliveryMode`。模拟 NAS 失败的示例见[隔离验收手册](docs/compatibility-acceptance.md#当前隔离验收)。
+
+游戏运行环境由 Unity 和 `IS_CUSTOM_VERSION` 决定。iOS 默认采用 Unity 保存的版本号和前后台环境，勾选后分别读取 `VERSION_NAME`、`ENV_NAME`、`NET_ENV_NAME`，构建号始终使用 `BUILD_ID`。当前打包开关保持 `legacy + project`，共享打包模式和测试范围见[本机验收记录](docs/ios-build-acceptance.md)。
+
+## Jenkins 作业与脚本路径
+
+下表列出本版仓库的 Script Path。已部署的作业仍使用旧路径，切换时需同时核对 SCM 版本和路径。
+
+| Jenkins 作业 | Script Path | Profile |
+| --- | --- | --- |
+| `Traffic` | [pipelines/traffic-android.Jenkinsfile](pipelines/traffic-android.Jenkinsfile) | `android-internal` |
+| `Traffic_iOS` | [pipelines/traffic-ios.Jenkinsfile](pipelines/traffic-ios.Jenkinsfile) | `ios-release` |
+| `ArrowOut_Test` | [pipelines/arrowout-android.Jenkinsfile](pipelines/arrowout-android.Jenkinsfile) | `android-test` |
+| `ArrowOut_iOS_Test` | [pipelines/arrowout-ios.Jenkinsfile](pipelines/arrowout-ios.Jenkinsfile) | `ios-test` |
+| `HexaSort_Test` | [pipelines/hexasort-android.Jenkinsfile](pipelines/hexasort-android.Jenkinsfile) | `android-test` |
+| `HexaSort_iOS_Test` | [pipelines/hexasort-ios.Jenkinsfile](pipelines/hexasort-ios.Jenkinsfile) | `ios-test` |
+
+### 切换与回退
+
+- Traffic 两个正式作业从 [GitHub](https://github.com/litao0324/UnityBuildJenkins.git) 读取固定提交 `489037a` 下的 `pipelines/production/`。获准切换时，将作业的 SCM 提交号指向包含新 Jenkinsfile 的版本，同时改为表中路径。正式作业始终要求游戏分支支持 Unity 导出清单，默认分支为 `origin/CI_MASTER`。不要用内联安装脚本覆盖这两个作业。
+- 四个测试作业轻量检出本机只读镜像 `git://127.0.0.1:9419/JenkinsBuild.git` 的 `main`，原路径为 `pipelines/compatibility/`。更新镜像前先记录原提交并暂停触发，在同一维护窗口将四个 Script Path 改为表中路径，确认镜像包含入口及其固定的共享库提交后再恢复触发。单独更新镜像会让旧路径失效。
+- 回退时将 SCM 版本或镜像和 Script Path 一起恢复到原值。游戏分支参数仍查询对应游戏仓库。ArrowOut 和 HexaSort 的正式内联作业不在本次 SCM 路径调整范围内。
 
 ## 维护构建配置
 
@@ -79,6 +84,6 @@ iOS 共享打包脚本的开关、隔离验证步骤和限制见[本机验收记
 - 测试工作区复用已有 `Library`。工作区缺少缓存时依次尝试 `~/.jenkins/unity-ci-cache/<项目>/<Unity版本>-<平台>/Library` 和 Unity 自行导入。平台目录后缀为 `android` 或 `ios`。
 - [共享入口](vars/unityCompatibility.groovy)执行源码检出和构建阶段。[iOS 打包逻辑](vars/compatibilityIos.groovy)从项目配置读取打包模式和 IPA 文件名。
 - 构建节点需要 Git、对应版本的 Unity 和平台支持模块。Android 使用 Jenkins 的 Gradle 工具及 JDK 17，iOS 使用 Xcode、CocoaPods 和本机签名配置。
-- 本机镜像位于 `~/.jenkins/pipeline-git/JenkinsBuild.git`。修改测试入口后，更新镜像的 `main`，并将 Jenkinsfile 中引用的新共享库标签一并发布。
+- 本机镜像位于 `~/.jenkins/pipeline-git/JenkinsBuild.git`。更新共享库时，先提交库代码，再把 Jenkinsfile 的 `@Library` 固定到已验证的完整提交号，最后单独提交入口。
 
 `Unity Build` 试点已经退役。作业和原试点文件的恢复快照见[维护记录](docs/compatibility-acceptance.md#测试作业切换到-scm)。

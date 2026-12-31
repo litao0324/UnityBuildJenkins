@@ -8,25 +8,27 @@ def config = new CompilerConfiguration()
 config.addCompilationCustomizers(new CpsTransformer())
 def context = new Binding()
 def shell = new GroovyShell(this.class.classLoader, context, config)
-shell.classLoader.parseClass(new File('src/acceptance/UnityAcceptance.groovy'))
 new File('vars').eachFileMatch(~/.*\.groovy/) { file ->
     context.setVariable(file.name - '.groovy', shell.parse(file))
 }
 def scripts = [:]
-new File('pipelines/compatibility').eachFileMatch(~/.*\.Jenkinsfile/) { file ->
+def pins = [] as Set
+def pipelineDir = new File('pipelines')
+pipelineDir.eachFileRecurse(groovy.io.FileType.FILES) { file ->
+    if (!file.name.endsWith('.Jenkinsfile')) return
+    assert file.parentFile == pipelineDir
     def lines = file.readLines()
-    assert lines.first().startsWith("@Library(value = 'unity-ci@")
-    scripts[file.name - '.Jenkinsfile'] = shell.parse(lines.drop(1).join('\n'))
-}
-assert scripts.size() == 4
-context.setVariable('entryScripts', scripts)
-def production = [:]
-for (String id in ['traffic-android', 'traffic-ios']) {
-    def lines = new File("pipelines/production/${id}.Jenkinsfile").readLines()
     assert lines.first() ==~ /@Library\(value = 'unity-ci@[a-f0-9]{40}', changelog = false\) _/
-    production[id] = shell.parse(lines.drop(1).join('\n'))
+    pins << lines.first()
+    String id = file.name - '.Jenkinsfile'
+    def body = lines.drop(1).join('\n').trim()
+    assert body ==~ /unityCompatibility\(job: '${id}', profile: '[a-z-]+'\)/
+    scripts[id] = shell.parse(body)
 }
-context.setVariable('productionScripts', production)
+assert pins.size() == 1
+assert scripts.keySet() == ['arrowout-android','arrowout-ios','hexasort-android','hexasort-ios',
+                            'traffic-android','traffic-ios'] as Set
+context.setVariable('entryScripts', scripts)
 def suite = new Continuable(shell.parse(new File('tests/acceptance/checkPipeline.groovy')))
 suite.run(null)
 assert !suite.isResumable()
