@@ -1,3 +1,9 @@
+import com.cloudbees.groovy.cps.NonCPS
+import com.fasterxml.jackson.core.JsonParser
+import com.fasterxml.jackson.core.JsonProcessingException
+import com.fasterxml.jackson.databind.DeserializationFeature
+import com.fasterxml.jackson.databind.ObjectMapper
+
 def call(Map entry) {
     if (!['job', 'profile', 'revision', 'nasFailure'].containsAll(entry.keySet())) {
         error('兼容作业入口仅接受 job、profile、revision 和 nasFailure')
@@ -185,7 +191,7 @@ private void readExportManifest(Map spec, Map build, String manifestPath, String
     if (!fileExists(manifestPath)) {
         error('Unity 导出成功退出，但没有生成本次导出清单')
     }
-    def manifest = readJSON(file: manifestPath, returnPojo: true)
+    def manifest = parseExportManifest(readFile(file: manifestPath, encoding: 'UTF-8'))
     if (!(manifest instanceof Map) || manifest.schemaVersion != 1) {
         error('Unity 导出清单的 schemaVersion 无效')
     }
@@ -228,6 +234,18 @@ private void readExportManifest(Map spec, Map build, String manifestPath, String
     build.environment = manifest.environment
     build.network = manifest.network
     echo "Unity export ${exportId}, version ${build.version}, build ${build.code}, environment ${build.environment} / ${build.network}"
+}
+
+@NonCPS
+private Object parseExportManifest(String content) {
+    try {
+        return new ObjectMapper()
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+            .readValue(content, Object)
+    } catch (JsonProcessingException ignored) {
+        throw new IllegalArgumentException('Unity 导出清单必须是完整且无重复字段的单个 JSON 对象')
+    }
 }
 
 private void buildAndroid(Map spec, Map build) {
