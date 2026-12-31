@@ -8,6 +8,8 @@ import re
 import subprocess
 import time
 
+from signing import verify_host
+from export_options import modes, write_options
 from ios_packages import verify_product, read_options, targets, local_path
 
 
@@ -53,13 +55,17 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     logs = out / "logs"
     logs.mkdir(exist_ok=True)
-    modes = ["AdHoc", "AppStore"] if args.mode == "Both" else [args.mode]
+    requested = modes(args.mode)
+    if ios["exportOptionsSource"] == "generated":
+        write_options(ios, args.mode, args.export_options_dir)
+    elif ios["exportOptionsSource"] != "project":
+        raise ValueError("Invalid export options source")
     for name in ("Archive", "AdHoc", "AppStore", "packages", "result.json"):
         if os.path.lexists(out / name):
             raise ValueError(f"Refusing existing output: {name}")
     (out / "Archive").mkdir()
     archive = out / "Archive" / "Unity.xcarchive"
-    options = {mode: (args.export_options_dir / (mode + ".plist")).resolve(strict=True) for mode in modes}
+    options = {mode: (args.export_options_dir / (mode + ".plist")).resolve(strict=True) for mode in requested}
     exports = {mode: read_options(path, mode, ios) for mode, path in options.items()}
     dd = args.derived_data_path.resolve()
     dd.mkdir(parents=True, exist_ok=True)
@@ -70,11 +76,19 @@ def main():
     settings = targets(base, xcode_project, dd)
     if any(set(settings) != set(opt["provisioningProfiles"]) for opt in exports.values()):
         raise ValueError("Export options do not match all Xcode targets")
+    verify_host(ios, args.mode, settings, project)
+    required = {}
+    for bid, item in settings.items():
+        path = item.get("CODE_SIGN_ENTITLEMENTS")
+        ent = plistlib.loads(local_path(project, path).read_bytes()) if path else {}
+        if ent.get("aps-environment") == "development":
+            ent["aps-environment"] = "production"
+        required[bid] = ent
     sync_versions(project, settings, args.version, args.build_number)
     run(logs, "archive", base + ["archive", "-workspace", workspace, "-scheme", cfg["scheme"],
         "-destination", cfg["destination"], "-archivePath", archive, "-derivedDataPath", dd])
     verify_product(archive / "Products/Applications", ios, args.version, args.build_number,
-                   {bid: s["PROVISIONING_PROFILE_SPECIFIER"] for bid, s in settings.items()}, "Archive")
+                   {bid: s["PROVISIONING_PROFILE_SPECIFIER"] for bid, s in settings.items()}, "Archive", required)
     result = {"archive": str(archive), "version": args.version, "buildNumber": args.build_number, "ipas": {}}
     for mode, path in options.items():
         dest = out / mode
@@ -83,11 +97,11 @@ def main():
         ipa = dest / (ios["ipaBaseName"] + ".ipa")
         if list(dest.glob("*.ipa")) != [ipa] or ipa.is_symlink() or not ipa.is_file():
             raise ValueError(f"{mode}: missing or unexpected IPA")
-        verify_product(ipa, ios, args.version, args.build_number, exports[mode]["provisioningProfiles"], mode)
+        verify_product(ipa, ios, args.version, args.build_number, exports[mode]["provisioningProfiles"], mode, required)
         result["ipas"][mode] = str(ipa)
     with (out / "result.json").open("x") as stream:
         json.dump(result, stream, indent=2)
-    print("Verified " + ", ".join(modes), flush=True)
+    print("Verified " + ", ".join(requested), flush=True)
 
 
 if __name__ == "__main__":

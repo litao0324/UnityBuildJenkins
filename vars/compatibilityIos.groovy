@@ -21,10 +21,19 @@ void prepareShared(Map spec, Map build) {
             '''
         }
     }
-    for (String name : ['build-ios.sh', 'ios_build.py', 'ios_packages.py']) {
+    for (String name : ['build-ios.sh', 'ios_build.py', 'ios_packages.py', 'signing.py',
+                        'verify-signing.py', 'generate-export-options.py', 'export_options.py']) {
         writeFile(file: "${build.output}/tools/${name}", text: libraryResource("unityci/ios/${name}"))
     }
     writeJSON(file: "${build.output}/tools/config.json", json: spec.ios)
+    withEnv(["IOS_OUT=${build.outputPath}", "IOS_MODE=${build.appStore ? 'Both' : 'AdHoc'}"]) {
+        sh '''#!/bin/bash
+            set -euo pipefail
+            mkdir -p "$IOS_OUT/logs"
+            /usr/bin/python3 "$IOS_OUT/tools/verify-signing.py" --config "$IOS_OUT/tools/config.json" \
+                --mode "$IOS_MODE" 2>&1 | tee "$IOS_OUT/logs/preflight.log"
+        '''
+    }
 }
 
 void verifyUnity(Map spec, Map build) {
@@ -42,7 +51,8 @@ void verifyUnity(Map spec, Map build) {
 }
 
 private void runShared(Map ios, Map build) {
-    withEnv(["IOS_ROOT=${build.projectPath}", "IOS_PROJECT=${build.projectPath}/${ios.exportPath}",
+    String options = ios.exportOptionsSource == 'generated' ? "${build.outputPath}/export-options" : build.projectPath
+    withEnv(["IOS_OPTIONS=${options}", "IOS_PROJECT=${build.projectPath}/${ios.exportPath}",
              "IOS_OUT=${build.outputPath}", "IOS_DD=${pwd()}/.xcode-derived-data",
              "IOS_VERSION=${build.version}", "IOS_CODE=${build.code}",
              "IOS_MODE=${build.appStore ? 'Both' : 'AdHoc'}"]) {
@@ -50,7 +60,7 @@ private void runShared(Map ios, Map build) {
             set -euo pipefail
             mkdir -p "$IOS_OUT/logs"
             bash "$IOS_OUT/tools/build-ios.sh" --project-path "$IOS_PROJECT" --output-path "$IOS_OUT" \
-                --config "$IOS_OUT/tools/config.json" --export-options-dir "$IOS_ROOT" \
+                --config "$IOS_OUT/tools/config.json" --export-options-dir "$IOS_OPTIONS" \
                 --derived-data-path "$IOS_DD" --version "$IOS_VERSION" --build-number "$IOS_CODE" \
                 --mode "$IOS_MODE" 2>&1 | tee "$IOS_OUT/logs/build.log"
             test -s "$IOS_OUT/result.json"

@@ -30,7 +30,7 @@ Map resolve(Map job) {
     if (spec.platform == 'ios') {
         Map defaults = readYaml(text: libraryResource('unityci/compatibility/ios.yml'))
         spec.unity = defaults.unity + (job.unity ?: [:])
-        spec.ios = defaults.findAll { key, value -> !(key in ['unity', 'parameterOrder']) } + (job.ios ?: [:])
+        spec.ios = mergeIos(defaults.findAll { key, value -> !(key in ['unity', 'parameterOrder']) }, job.ios ?: [:])
         validateIos(spec)
     }
     if (spec.unity?.containsKey('metadata') && spec.unity.metadata != 'manifest') {
@@ -60,8 +60,26 @@ private Map resolveDelivery(Map job, Map profile) {
     return delivery
 }
 
+// Keep null in per-mode overrides until Python applies it to the inherited options.
+Map mergeIos(Map defaults, Map job) {
+    Map result = defaults + [:]
+    for (def key in job.keySet()) {
+        def value = job[key]
+        if (value == null) {
+            result.remove(key)
+        } else if (value instanceof Map && defaults[key] instanceof Map) {
+            result[key] = mergeIos(defaults[key], value)
+        } else {
+            result[key] = value
+        }
+    }
+    return result
+}
+
 void validateIos(Map spec) {
-    if (!(spec.ios.buildEngine in ['legacy', 'shared']) || spec.ios.exportOptionsSource != 'project') {
+    if (!(spec.ios.buildEngine in ['legacy', 'shared']) ||
+        !(spec.ios.exportOptionsSource in ['project', 'generated']) ||
+        (spec.ios.buildEngine == 'legacy' && spec.ios.exportOptionsSource != 'project')) {
         error('无效的 iOS 打包引擎或导出配置来源')
     }
     if (spec.ios.buildEngine == 'shared') {
@@ -70,6 +88,20 @@ void validateIos(Map spec) {
             !spec.ios.build.scheme || !spec.ios.build.destination) {
             error('共享打包缺少 Release 工程配置或应用标识')
         }
+        Map signing = spec.ios.signing
+        if (!(signing?.teamId ==~ /[A-Z0-9]{10}/) || !(signing.targets instanceof List) ||
+            !spec.ios.export?.signingCertificate) {
+            error('共享打包需要团队、签名目标和证书')
+        }
+        List ids = []
+        for (Map target in signing.targets) {
+            if (!target.bundleId || ids.contains(target.bundleId) || !target.profiles?.AdHoc ||
+                !target.profiles?.AppStore) {
+                error('签名目标重复或缺少描述文件')
+            }
+            ids.add(target.bundleId)
+        }
+        if (!ids.contains(spec.ios.bundleId)) error('签名目标缺少主应用')
     } else {
         validateLegacyStages(spec)
     }

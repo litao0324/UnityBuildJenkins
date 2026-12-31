@@ -29,3 +29,16 @@ ios:
   bundleId: traffic.parking.jam.escape.car3d.games.ios
   appId: '6502278761'
   uploadTool: UploadAppStoreToolOrangeOne.sh
+  export:
+    signingCertificate: "AF97FF36D71B1BCC785CE51E5CF6B807D0C952C2"
+  signing:
+    teamId: V32C7LV3U3
+    targets:
+      - bundleId: traffic.parking.jam.escape.car3d.games.ios
+        profiles:
+          AdHoc: Traffic 3D Parking_ADHoc
+          AppStore: Traffic 3D Parking_Appstore
+      - bundleId: traffic.parking.jam.escape.car3d.games.ios.push
+        profiles:
+          AdHoc: Traffic 3D Parking_Push_ADHoc
+          AppStore: Traffic 3D Parking_Push_Appstore

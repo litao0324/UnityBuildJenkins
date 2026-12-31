@@ -29,7 +29,7 @@ class BuildTest(unittest.TestCase):
             self.settings[key] = {"INFOPLIST_FILE": str(path), "PROVISIONING_PROFILE_SPECIFIER": key}
         for item in ("workspace", "project"):
             (self.project / item).mkdir()
-        self.ios = dict(build=dict(workspace="workspace", scheme="scheme", configuration="Release",
+        self.ios = dict(exportOptionsSource="project", build=dict(workspace="workspace", scheme="scheme", configuration="Release",
                                    destination="generic/platform=iOS"), ipaBaseName="Game", bundleId="app",
                         xcodeProject="project")
         self.config.write_text(json.dumps(self.ios))
@@ -61,7 +61,7 @@ class BuildTest(unittest.TestCase):
                 "--derived-data-path", str(self.dd), "--version", "2.0.7",
                 "--build-number", "101", "--mode", mode]
         with patch.object(sys, "argv", argv), patch.object(ios_build, "targets", return_value=self.settings), \
-             patch.object(ios_build, "run", self.xcode), patch.object(ios_build, "verify_product") as verify:
+             patch.object(ios_build, "verify_host"), patch.object(ios_build, "run", self.xcode), patch.object(ios_build, "verify_product") as verify:
             ios_build.main()
             self.assertEqual(verify.call_count, len(self.commands))
 

@@ -20,3 +20,24 @@ ios:
   bundleId: arrow.out.cube.go.eacape.brain.puzzle.ios
   appId: '6784167001'
   uploadTool: UploadAppStoreTool.sh
+  export:
+    signingCertificate: "Apple Distribution"
+    stripSwiftSymbols: true
+    overrides:
+      AdHoc:
+        manageAppVersionAndBuildNumber: null
+        uploadSymbols: null
+        thinning: "<none>"
+      AppStore:
+        manageAppVersionAndBuildNumber: true
+  signing:
+    teamId: F7KKLA5AM5
+    targets:
+      - bundleId: arrow.out.cube.go.eacape.brain.puzzle.ios
+        profiles:
+          AdHoc: Arrow Crush_AdHoc
+          AppStore: Arrow Crush_Appstore
+      - bundleId: arrow.out.cube.go.eacape.brain.puzzle.ios.push
+        profiles:
+          AdHoc: Arrow Crush_Push_AdHoc
+          AppStore: Arrow Crush_Push_Appstore

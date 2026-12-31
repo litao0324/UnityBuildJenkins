@@ -246,3 +246,27 @@ for (String id in ['arrowout-ios','traffic-ios','hexasort-ios']) {
     }
     println "${id}: shared archive modes, metadata, isolation, fallback and delivery failures OK"
 }
+
+def profile = binding.compatibilityProfile
+def combined = profile.mergeIos([a:[one:1,two:true,children:[1,2],drop:5]], [a:[two:false,children:[7],drop:null]])
+assert combined == [a:[one:1,two:false,children:[7]]]
+for (id in ['arrowout-ios','traffic-ios','hexasort-ios']) {
+    reset(id,'origin/CI_MASTER',true)
+    ctx.bits='10'
+    ctx.network='Sandbox'
+    core.call(job:id,isolated:true,ios:[buildEngine:'shared',exportOptionsSource:'generated'])
+    def config=ctx.files[out+'tools/config.json']
+    assert config.export.methods.AppStore=='app-store-connect' && config.export.uploadSymbols==false
+    assert config.exportOptionsSource=='generated' && config.signing.targets.size()==2
+    if (id=='arrowout-ios') {
+        assert config.export.overrides.AdHoc.containsKey('uploadSymbols')
+        assert config.export.overrides.AdHoc.uploadSymbols==null
+    }
+    def raw = yaml.load(new File("resources/unityci/compatibility/jobs/${id}.yml").text)
+    raw.ios.buildEngine='shared'
+    raw.ios.remove('stages')
+    assert profile.resolve(raw).ios.buildEngine=='shared'
+    raw.ios.signing.targets << raw.ios.signing.targets.first()
+    reject { profile.resolve(raw) }
+    println "${id}: generated options, nested overrides and mandatory signing targets OK"
+}

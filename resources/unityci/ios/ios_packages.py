@@ -5,6 +5,9 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from export_options import validate
+from signing import verify_signature, require_entitlements
+
 
 def local_path(root, value):
     path = (root / value).resolve(strict=True)
@@ -31,16 +34,10 @@ def targets(base, project, dd):
 
 
 def read_options(path, mode, ios):
-    opts = plistlib.loads(path.read_bytes())
-    method = {"AdHoc": "release-testing", "AppStore": "app-store-connect"}[mode]
-    if (opts.get("destination") != "export" or opts.get("method") != method or
-            opts.get("signingStyle") != "manual" or opts.get("uploadSymbols", False) is not False or
-            ios["bundleId"] not in opts["provisioningProfiles"]):
-        raise ValueError(f"Unsafe or incompatible {mode} export options")
-    return opts
+    return validate(plistlib.loads(path.read_bytes()), mode, ios)
 
 
-def verify_product(source, ios, version, number, profiles, mode):
+def verify_product(source, ios, version, number, profiles, mode, required=None):
     with tempfile.TemporaryDirectory(prefix="ios-check-") as tmp:
         if mode == "Archive":
             payload = source
@@ -60,11 +57,8 @@ def verify_product(source, ios, version, number, profiles, mode):
                 raise ValueError(f"{mode}: unexpected target or version for {bid}")
             seen.add(bid)
             subprocess.run(["codesign", "--verify", "--deep", "--strict", bundle], check=True)
-            profile = plistlib.loads(subprocess.check_output(["security", "cms", "-D", "-i",
-                                                              bundle / "embedded.mobileprovision"]))
-            if (profile["Name"] != profiles[bid] or ("ProvisionedDevices" in profile) != (mode == "AdHoc")
-                    or profile.get("ProvisionsAllDevices") or profile["Entitlements"].get("get-task-allow")
-                    or not profile["Entitlements"]["application-identifier"].endswith("." + bid)):
-                raise ValueError(f"{mode}: unexpected embedded profile for {bid}")
+            signed = verify_signature(bundle, ios, bid, mode, profiles[bid])
+            if required:
+                require_entitlements(required[bid], signed, bid)
         if seen != set(profiles):
             raise ValueError(f"{mode}: missing embedded targets")

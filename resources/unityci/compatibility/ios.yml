@@ -19,3 +19,13 @@ build:
   scheme: Unity-iPhone
   configuration: Release
   destination: generic/platform=iOS
+export:
+  signingStyle: manual
+  destination: export
+  manageAppVersionAndBuildNumber: false
+  stripSwiftSymbols: false
+  uploadSymbols: false
+  methods:
+    AdHoc: release-testing
+    AppStore: app-store-connect
+signingWarningDays: 30

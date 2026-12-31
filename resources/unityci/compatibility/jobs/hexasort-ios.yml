@@ -23,3 +23,16 @@ ios:
   bundleId: com.hexa.sort.puzzle.stack.color.game.ios
   appId: '6633422058'
   uploadTool: UploadAppStoreToolLongWind.sh
+  export:
+    signingCertificate: "A71AE80D2E2F68977F2001983F890B42F99BB3EE"
+  signing:
+    teamId: B75DV5T6YN
+    targets:
+      - bundleId: com.hexa.sort.puzzle.stack.color.game.ios
+        profiles:
+          AdHoc: Hexa Sort AdHoc
+          AppStore: Hex Sort_Appstore
+      - bundleId: com.hexa.sort.puzzle.stack.color.game.ios.push
+        profiles:
+          AdHoc: Hexa_Push_AdHoc
+          AppStore: Hexa Sort Push_Appstore
