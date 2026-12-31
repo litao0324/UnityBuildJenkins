@@ -12,3 +12,10 @@ disabledSymbolPhases:
   - Crashlytics Run Script
   - Unity Process symbols for UnityFramework
   - Unity Process symbols for Unity-iPhone
+buildEngine: legacy
+exportOptionsSource: project
+build:
+  workspace: Unity-iPhone.xcworkspace
+  scheme: Unity-iPhone
+  configuration: Release
+  destination: generic/platform=iOS

@@ -54,10 +54,16 @@ def mocks = [
                 assert env.COMPAT_EXPORT_ID=='attempt'
                 ctx.files[env.COMPAT_EXPORT_MANIFEST]=JsonOutput.toJson([schemaVersion:1,exportId:'attempt',
                     platform:ctx.ios?'ios':'android',exportPath:ctx.ios?'proj.ios':'proj.android',
-                    versionName:'2.0.7',buildNumber:env.COMPAT_CODE,environment:'Prod',network:'Prod'])+(ctx.suffix ?: '')
+                    versionName:'2.0.7',buildNumber:env.COMPAT_CODE,environment:'Prod',network:ctx.network ?: 'Prod'])+(ctx.suffix ?: '')
             }
         }
         if (s.contains('COMPAT_SYMBOL_SCRIPT')) ctx.symbols=true
+        if (s.contains('/tools/build-ios.sh')) {
+            assert ctx.symbols || !ctx.workspace
+            assert env.IOS_VERSION=='2.0.7' && env.IOS_CODE=='101'
+            ctx.modes << env.IOS_MODE
+            if (ctx.failBuild) throw new IllegalArgumentException('export failed')
+        }
         if (s.contains('COMPAT_IOS_SCRIPT')) {
             ctx.modes << env.COMPAT_BUILD_TYPE
             assert (env.COMPAT_ISOLATED=='true')==(ctx.workspace!=null)
@@ -65,6 +71,7 @@ def mocks = [
         if (s.contains('COMPAT_UPLOAD_TOOL') || s.contains('FileTool') || s.contains('COMPAT_NAS_SCRIPT') || s.contains('curl ')) {
             assert !ctx.workspace
             ctx.live << s
+            if (ctx.failAt && s.contains(ctx.failAt)) throw new IllegalArgumentException('delivery failed')
         }
         if (s=='exit 23') throw new IOException('NAS')
         if (s.contains('PlistBuddy')) return '2.0.7'
@@ -74,7 +81,7 @@ def mocks = [
     readFile:{ arg ->
         if (arg instanceof Map) return ctx.files[arg.file.toString()]
         if (arg=='AutoBuild.sh') return ctx.assignment+'\n'
-        if (arg=='Assets/Editor/Env.txt') return '11'
+        if (arg=='Assets/Editor/Env.txt') return ctx.bits ?: '11'
         assert arg=='proj.android/launcher/build.gradle'
         return 'versionName "2.0.7"\nversionCode 2097'
     },
@@ -196,4 +203,46 @@ for (String id in productionScripts.keySet()) {
     reject { productionScripts[id].run() }
     assert !ctx.live && !ctx.stages.intersect(['Pos install', 'Build apk', 'ArchiveArtifacts'])
     println "${id}: production SCM, manifest validation and delivery routing OK"
+}
+
+for (String id in ['arrowout-ios','traffic-ios','hexasort-ios']) {
+    def switches = [buildEngine:'shared', exportOptionsSource:'project']
+    for (boolean custom in [true,false]) {
+        for (boolean store in [true,false]) {
+            reset(id,'origin/CI_MASTER',store)
+            binding.params.IS_CUSTOM_VERSION=custom
+            if (!custom) binding.params.VERSION_NAME='9.9.9'
+            ctx.network='Sandbox'
+            ctx.bits='10'
+            core.call(job:id,isolated:true,ios:switches)
+            assert ctx.modes==[store?'Both':'AdHoc'] && ctx.live.empty && ctx.symbols
+            assert ctx.archives.any { it.contains('logs/**') }
+            assert ctx.files[out+'build-manifest.json'].network=='Sandbox'
+            assert ctx.files[out+'build-manifest.json'].versionName=='2.0.7'
+        }
+    }
+    reset(id,'origin/CI_MASTER',true)
+    reject { core.call(job:id, isolated:true, ios:switches) } // requested Sandbox, got Prod
+    assert !ctx.modes && !ctx.live
+    reset(id,'origin/CI_MASTER',true)
+    binding.params.IS_CUSTOM_VERSION=false
+    ctx.failBuild=true
+    reject { core.call(job:id, isolated:true, ios:switches) }
+    assert ctx.archives.any { it.contains('logs/**') } && !ctx.live && ctx.modes==['Both']
+    reset(id,'origin/CI_MASTER',true)
+    reject { core.call(job:id,isolated:true,ios:[buildEngine:'legacy',exportOptionsSource:'generated']) }
+    reject { core.call(job:id,isolated:true,ios:[buildEngine:'unknown']) }
+    reject { core.call(job:id,isolated:true,ios:[uploadTool:'other']) }
+    binding.env.JOB_NAME=ctx.job
+    reject { core.call(job:id,ios:switches) }
+    for (String failAt in ['COMPAT_UPLOAD_TOOL','FileTool']) {
+        reset(id,'origin/CI_MASTER',true)
+        binding.env.JOB_NAME=ctx.job
+        ctx.failAt=failAt
+        reject { core.call(job:id) }
+        assert ctx.live.size()==(failAt=='FileTool'?2:1)
+        assert ctx.live.first().contains('COMPAT_UPLOAD_TOOL')
+        assert !ctx.stages.contains('Notification')
+    }
+    println "${id}: shared archive modes, metadata, isolation, fallback and delivery failures OK"
 }

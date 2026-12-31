@@ -10,7 +10,74 @@ void prepareSymbolPhases(Map ios, Map build) {
     }
 }
 
+void prepareShared(Map spec, Map build) {
+    if (!build.custom) {
+        dir(spec.project) {
+            sh '''set -eu
+                for item in ProjectSettings/ProjectSettings.asset Assets/MainGame/Scene/EnterScene.unity Assets/Editor/Env.txt; do
+                    git ls-files --error-unmatch "$item" >/dev/null
+                    git diff --quiet HEAD -- "$item" || { echo "Unity 源文件有残留改动: $item" >&2; exit 1; }
+                done
+            '''
+        }
+    }
+    for (String name : ['build-ios.sh', 'ios_build.py', 'ios_packages.py']) {
+        writeFile(file: "${build.output}/tools/${name}", text: libraryResource("unityci/ios/${name}"))
+    }
+    writeJSON(file: "${build.output}/tools/config.json", json: spec.ios)
+}
+
+void verifyUnity(Map spec, Map build) {
+    if (!build.version || (build.custom && (build.version != params.VERSION_NAME ||
+        build.environment != params.ENV_NAME || build.network != params.NET_ENV_NAME))) {
+        error('Unity 导出的版本或前后台环境与自定义参数不符')
+    }
+    withEnv(["IOS_INFO=${build.projectPath}/${spec.ios.exportPath}/${spec.ios.infoPlist}",
+             "IOS_VERSION=${build.version}", "IOS_CODE=${build.code}"]) {
+        sh '''set -eu
+            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$IOS_INFO")" = "$IOS_VERSION"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$IOS_INFO")" = "$IOS_CODE"
+        '''
+    }
+}
+
+private void runShared(Map ios, Map build) {
+    withEnv(["IOS_ROOT=${build.projectPath}", "IOS_PROJECT=${build.projectPath}/${ios.exportPath}",
+             "IOS_OUT=${build.outputPath}", "IOS_DD=${pwd()}/.xcode-derived-data",
+             "IOS_VERSION=${build.version}", "IOS_CODE=${build.code}",
+             "IOS_MODE=${build.appStore ? 'Both' : 'AdHoc'}"]) {
+        sh '''#!/bin/bash
+            set -euo pipefail
+            mkdir -p "$IOS_OUT/logs"
+            bash "$IOS_OUT/tools/build-ios.sh" --project-path "$IOS_PROJECT" --output-path "$IOS_OUT" \
+                --config "$IOS_OUT/tools/config.json" --export-options-dir "$IOS_ROOT" \
+                --derived-data-path "$IOS_DD" --version "$IOS_VERSION" --build-number "$IOS_CODE" \
+                --mode "$IOS_MODE" 2>&1 | tee "$IOS_OUT/logs/build.log"
+            test -s "$IOS_OUT/result.json"
+        '''
+    }
+}
+
 Map packageProject(Map spec, Map build) {
+    Map ios = spec.ios
+    String exportRoot
+    if (build.sharedIos) {
+        exportRoot = build.outputPath
+        stage('Build iOS') { runShared(ios, build) }
+    } else {
+        exportRoot = packageLegacy(spec, build)
+    }
+    String ipa = "${ios.ipaBaseName}.ipa"
+    String suffix = "${build.version}-${build.code}-${env.BUILD_ID}-release.ipa"
+    return [
+        adHoc: "${exportRoot}/AdHoc/${ipa}".toString(),
+        appStore: build.appStore ? "${exportRoot}/AppStore/${ipa}".toString() : null,
+        named: "${exportRoot}/AdHoc/${ios.adHocPrefix ?: ios.ipaBaseName}-${suffix}".toString(),
+        notificationName: "${spec.project}-${suffix}".toString()
+    ]
+}
+
+private String packageLegacy(Map spec, Map build) {
     Map ios = spec.ios
     String exportRoot = build.isolated ? "${build.outputPath}/ios-export" : "${env.HOME}/Desktop/${ios.desktopDirectory}"
     for (Map step : ios.stages) {
@@ -23,14 +90,7 @@ Map packageProject(Map spec, Map build) {
             }
         }
     }
-    String ipa = "${ios.ipaBaseName}.ipa"
-    String suffix = "${build.version}-${build.code}-${env.BUILD_ID}-release.ipa"
-    return [
-        adHoc: "${exportRoot}/AdHoc/${ipa}".toString(),
-        appStore: build.appStore ? "${exportRoot}/AppStore/${ipa}".toString() : null,
-        named: "${exportRoot}/AdHoc/${ios.adHocPrefix ?: ios.ipaBaseName}-${suffix}".toString(),
-        notificationName: "${spec.project}-${suffix}".toString()
-    ]
+    return exportRoot
 }
 
 void verifyPackages(Map packages) {

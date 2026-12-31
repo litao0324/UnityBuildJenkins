@@ -6,9 +6,9 @@ import com.fasterxml.jackson.databind.ObjectMapper
 
 // 隔离构建默认禁止交付。仅隔离调用可提供独立的交付实现。
 def call(Map entry, def isolatedDelivery = null) {
-    if (!['job', 'isolated', 'revision', 'metadata'].containsAll(entry.keySet()) ||
+    if (!['job', 'isolated', 'revision', 'metadata', 'ios'].containsAll(entry.keySet()) ||
         (entry.containsKey('isolated') && !(entry.isolated instanceof Boolean))) {
-        error('入口仅接受 job、布尔值 isolated、revision 和 metadata')
+        error('入口参数无效')
     }
     Map spec = compatibilityProfile.loadJob(entry.job)
     boolean isolated = entry.isolated == true
@@ -18,6 +18,14 @@ def call(Map entry, def isolatedDelivery = null) {
     }
     if (isolated && env.JOB_NAME == spec.job) {
         error('正式作业不能安装隔离入口')
+    }
+    if (entry.containsKey('ios')) {
+        if (!isolated || spec.platform != 'ios' || !(entry.ios instanceof Map) ||
+            !['buildEngine', 'exportOptionsSource'].containsAll(entry.ios.keySet())) {
+            error('只有 iOS 隔离入口可覆盖打包开关')
+        }
+        spec.ios = spec.ios + entry.ios
+        compatibilityProfile.validateIos(spec)
     }
     if (entry.containsKey('metadata')) {
         if (entry.metadata != 'manifest') {
@@ -72,7 +80,12 @@ private void runInWorkspace(Map spec, Map build, String revision, def delivery) 
             echo "分支 ${build.branch}，构建 ${env.BUILD_ID}"
             echo "管线 profile: ${spec.profile}，执行模式: ${spec.execution}，交付模式: ${spec.deliveryMode}"
             echo "前端环境 ${build.environment}，后台环境 ${build.network}"
-            if (build.isolated) {
+            if (spec.platform == 'ios' && spec.ios.buildEngine == 'shared') {
+                if (fileExists(build.output)) {
+                    error('构建目录已存在，请使用新的构建编号，禁止复用旧产物')
+                }
+                build.sharedIos = true
+            } else if (build.isolated) {
                 dir(build.output) { deleteDir() }
             }
         }
@@ -109,8 +122,11 @@ private void runInWorkspace(Map spec, Map build, String revision, def delivery) 
             ])
         }
     } finally {
-        if (build.isolated) {
-            archiveArtifacts(artifacts: "${build.output}/*.log,${build.output}/*.json,${build.output}/unity-export.*/unity-export.json,${build.output}/packages/*", allowEmptyArchive: true)
+        if (build.sharedIos || (build.isolated && spec.ios?.buildEngine != 'shared')) {
+            String files = "${build.output}/*.log,${build.output}/*.json,${build.output}/unity-export.*/unity-export.json"
+            if (build.isolated) files += ",${build.output}/packages/*"
+            if (build.sharedIos) files += ",${build.output}/logs/**"
+            archiveArtifacts(artifacts: files, allowEmptyArchive: true)
         }
     }
 }
@@ -339,6 +355,11 @@ private void buildAndroid(Map spec, Map build, def delivery) {
 
 private void buildIos(Map spec, Map build, def delivery) {
     String exportPath = "${spec.project}/${spec.ios.exportPath}"
+    if (build.sharedIos) {
+        stage('Prepare iOS') {
+            compatibilityIos.prepareShared(spec, build)
+        }
+    }
     stage('Clean Previous Export') {
         dir(exportPath) { deleteDir() }
     }
@@ -356,6 +377,11 @@ private void buildIos(Map spec, Map build, def delivery) {
         }
         stage('Get EnvName') {
             readEnvironments(spec, build)
+        }
+    }
+    if (build.sharedIos) {
+        stage('Verify Unity metadata') {
+            compatibilityIos.verifyUnity(spec, build)
         }
     }
     stage('Pos install') {

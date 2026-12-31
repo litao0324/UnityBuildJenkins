@@ -60,7 +60,26 @@ private Map resolveDelivery(Map job, Map profile) {
     return delivery
 }
 
-private void validateIos(Map spec) {
+void validateIos(Map spec) {
+    if (!(spec.ios.buildEngine in ['legacy', 'shared']) || spec.ios.exportOptionsSource != 'project') {
+        error('无效的 iOS 打包引擎或导出配置来源')
+    }
+    if (spec.ios.buildEngine == 'shared') {
+        if (!(spec.ios.ipaBaseName ==~ /[A-Za-z0-9_.-]+/) || !spec.ios.bundleId ||
+            spec.ios.build?.configuration != 'Release' || !spec.ios.build.workspace ||
+            !spec.ios.build.scheme || !spec.ios.build.destination) {
+            error('共享打包缺少 Release 工程配置或应用标识')
+        }
+    } else {
+        validateLegacyStages(spec)
+    }
+    if (spec.delivery.testFlight.enabled &&
+        (!spec.allowAppStore || !spec.ios.appId || !spec.ios.bundleId || !spec.ios.uploadTool)) {
+        error('启用 TestFlight 时需要支持 App Store 的 profile、应用标识和上传工具')
+    }
+}
+
+private void validateLegacyStages(Map spec) {
     List stages = spec.ios.stages
     if (!stages) {
         error('iOS 作业必须配置打包阶段')
@@ -80,10 +99,6 @@ private void validateIos(Map spec) {
         if (!storeModes.contains('Both') && !storeModes.containsAll(['AdHoc', 'AppStore'])) {
             error('开启 BUILD_APPSTORE 时应生成 Ad Hoc 和 App Store IPA')
         }
-    }
-    if (spec.delivery.testFlight.enabled &&
-        (!spec.allowAppStore || !spec.ios.appId || !spec.ios.bundleId || !spec.ios.uploadTool)) {
-        error('启用 TestFlight 时需要支持 App Store 的 profile、应用标识和上传工具')
     }
 }
 
