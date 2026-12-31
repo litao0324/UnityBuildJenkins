@@ -108,6 +108,26 @@ class BuildTest(unittest.TestCase):
             self.build("Both")
         self.assertFalse((self.out / "result.json").exists())
 
+    def test_extension_version_or_build_changed(self):
+        payload = self.root / "Products"
+        app = payload / "Game.app"
+        ext = app / "PlugIns/Push.appex"
+        ext.mkdir(parents=True)
+        for path, bundle in [(app, "app"), (ext, "push")]:
+            (path / "binary").touch()
+            (path / "Info.plist").write_bytes(plistlib.dumps(dict(
+                CFBundleIdentifier=bundle, CFBundleShortVersionString="2.0.7",
+                CFBundleVersion="101", CFBundleExecutable="binary")))
+        with patch("ios_packages.subprocess.run"), patch("ios_packages.verify_signature"), \
+             patch("ios_packages.subprocess.check_output", return_value="UUID: " + "A"*36 + " (arm64)"):
+            for field in ["CFBundleVersion", "CFBundleShortVersionString"]:
+                original = plistlib.loads((ext / "Info.plist").read_bytes())
+                (ext / "Info.plist").write_bytes(plistlib.dumps({**original, field:"0"}))
+                with self.assertRaisesRegex(ValueError, "version for push"):
+                    ios_packages.verify_product(payload, self.ios, "2.0.7", "101",
+                                                {"app":"app", "push":"push"}, "Archive")
+                (ext / "Info.plist").write_bytes(plistlib.dumps(original))
+
     def test_redaction(self):
         self.assertEqual(ios_build.safe_line(b"   export ANY=value"), b"")
         for value in [b"Authorization: value", b"https://user:value@host", b"password=value"]:

@@ -42,6 +42,8 @@ Jenkins Unity 移动端构建工程。此仓库维护 Jenkins 的 `unity-ci` 共
 
 ## 通用构建入口
 
+iOS 共享打包脚本的开关、隔离验证步骤和限制见[本机验收记录](docs/ios-build-acceptance.md)。当前配置保持 `legacy + project`。正式作业没有切换，单独的 App Store 模式只在脚本层开放。
+
 | 调用场景 | 加载固定版本的共享库后，选择一个入口 |
 | --- | --- |
 | 正式作业，执行项目默认的构建和交付组合 | `unityCompatibility(job: 'arrowout-android')` |
