@@ -50,7 +50,9 @@ new GroovyShell(loader, cfg).evaluate(
 
 ## 当前隔离验收
 
-四个入口均使用 `unityAcceptance(job: id)`。选择 `origin/JenkinsBuild_Test` 时启用导出清单，其他分支按项目配置运行。可传 `revision` 固定源码。记录交付时传 `recordDelivery: true`，模拟 NAS 失败时再传 `nasFailure: true`。这些选项仅在验收入口提供。早期构建记录中的测试 profile 仅用于追溯当时版本。
+四个入口均使用 `unityAcceptance(job: id)`。选择 `origin/JenkinsBuild_Test` 时启用导出清单，其他分支按项目配置运行。可传 `revision` 固定源码。记录交付时传 `recordDelivery: true`，模拟 NAS 失败时再传 `nasFailure: true`。
+
+包含恢复配置的共享库也支持 `unityCompatibility(job: id, profile: 'ios-test')` 等[显式测试配置](../README.md#通用构建入口)。两种入口使用同一套隔离和交付记录逻辑。固定在旧版本的作业仍按原入口运行。
 
 ## 测试作业切换到 SCM
 

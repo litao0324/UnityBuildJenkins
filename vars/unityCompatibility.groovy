@@ -6,18 +6,31 @@ import com.fasterxml.jackson.databind.ObjectMapper
 
 // 隔离构建默认禁止交付。仅隔离调用可提供独立的交付实现。
 def call(Map entry, def isolatedDelivery = null) {
-    if (!['job', 'isolated', 'revision', 'metadata', 'ios'].containsAll(entry.keySet()) ||
-        (entry.containsKey('isolated') && !(entry.isolated instanceof Boolean))) {
+    boolean testProfile = entry.containsKey('profile')
+    if (!['job', 'isolated', 'revision', 'metadata', 'ios', 'profile', 'nasFailure'].containsAll(entry.keySet()) ||
+        (entry.containsKey('isolated') && !(entry.isolated instanceof Boolean)) ||
+        (entry.containsKey('nasFailure') && (!testProfile || !(entry.nasFailure instanceof Boolean))) ||
+        (testProfile && (!(entry.profile instanceof String) || !entry.profile.trim() ||
+            entry.isolated == false || isolatedDelivery != null))) {
         error('入口参数无效')
     }
-    Map spec = compatibilityProfile.loadJob(entry.job)
-    boolean isolated = entry.isolated == true
+    Map spec = compatibilityProfile.loadJob(entry.job, entry.profile)
+    boolean isolated = testProfile || entry.isolated == true
     if (!isolated && (env.JOB_NAME != spec.job || entry.containsKey('revision') ||
         entry.containsKey('metadata') || isolatedDelivery != null)) {
         error("正式构建仅可由 ${spec.job} 按项目配置执行")
     }
     if (isolated && env.JOB_NAME == spec.job) {
         error('正式作业不能安装隔离入口')
+    }
+    if (testProfile) {
+        boolean record = spec.deliveryMode == 'record'
+        if (entry.nasFailure && (!record || !spec.delivery.nas.enabled)) {
+            error('模拟 NAS 失败需要开启交付记录且项目启用 NAS')
+        }
+        entry = entry + [:]
+        def adapter = unityAcceptance.prepareProfile(entry, entry.nasFailure == true)
+        isolatedDelivery = record ? adapter : null
     }
     if (entry.containsKey('ios')) {
         if (!isolated || spec.platform != 'ios' || !(entry.ios instanceof Map) ||

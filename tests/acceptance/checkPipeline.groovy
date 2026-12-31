@@ -293,3 +293,48 @@ for (String id in ['arrowout-ios', 'traffic-ios', 'hexasort-ios']) {
     assert ctx.exports==0 && !ctx.archives && !ctx.live
     println "${id}: 00/01/10/11, recorded delivery and stale output rejection OK"
 }
+
+// Explicit test profiles reuse the project delivery choices but never real delivery.
+for (String id in ['arrowout-android','hexasort-android','traffic-android','arrowout-ios','hexasort-ios','traffic-ios']) {
+    String platform = id.endsWith('-ios') ? 'ios' : 'android'
+    for (boolean record in [false,true]) {
+        String selected = platform + (record ? '-delivery-test' : '-test')
+        for (boolean store in [false,true]) {
+            reset(id,'origin/JenkinsBuild_Test',store)
+            core.call(job:id,profile:selected,revision:'b'*40)
+            def result = ctx.files[out+'build-manifest.json']
+            assert result.profile==selected && result.execution=='isolated'
+            assert result.deliveryMode==(record?'record':'skip')
+            assert result.appStore==(ctx.ios && store)
+            assert ctx.checkout=='b'*40 && ctx.manifest && ctx.workspace=='/workspace@isolated'
+            assert ctx.live.empty && ctx.archives.any { it.contains('packages/*') }
+            if (ctx.ios) assert ctx.symbols
+            def calls = ctx.files[out+'delivery-calls.json']
+            if (record) {
+                def expected = ctx.ios ? (store?['TestFlight','FileTool']:['FileTool']) : ['FileTool','FileTool']
+                if (id=='hexasort-android') expected << 'NAS'
+                expected << 'Notification'
+                assert calls*.tool==expected
+            } else {
+                assert !calls
+            }
+        }
+    }
+    reset(id,'origin/CI_MASTER',true)
+    String daily = platform + '-test'
+    for (bad in [null,'','unknown','ios-release','android-internal',ctx.ios?'android-test':'ios-test']) {
+        reject { core.call(job:id,profile:bad) }
+    }
+    reject { core.call(job:id,profile:daily,isolated:false) }
+    reject { core.call(job:id,profile:daily,nasFailure:true) }
+    reject { core.call(job:id,profile:daily,nasFailure:'false') }
+    binding.env.JOB_NAME=ctx.job
+    reject { core.call(job:id,profile:daily) }
+    assert ctx.exports==0 && !ctx.live
+    println "${id}: restored test profiles, delivery recording and production guards OK"
+}
+reset('hexasort-android','origin/CI_MASTER',false)
+core.call(job:'hexasort-android',profile:'android-delivery-test',nasFailure:true)
+assert ctx.unstable && ctx.live.empty && !ctx.files[out+'build-manifest.json'].nasVerified
+reset('arrowout-android','origin/CI_MASTER',false)
+reject { core.call(job:'arrowout-android',profile:'android-delivery-test',nasFailure:true) }

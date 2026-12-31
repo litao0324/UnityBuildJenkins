@@ -62,10 +62,14 @@ iOS 共享打包脚本的开关、隔离验证步骤和限制见[本机验收记
 | --- | --- |
 | 正式作业，执行项目默认的构建和交付组合 | `unityCompatibility(job: 'arrowout-android')` |
 | 独立作业，仅打包和归档 | `unityCompatibility(job: 'arrowout-android', isolated: true)` |
+| 独立作业，显式选择日常验包配置 | `unityCompatibility(job: 'hexasort-ios', profile: 'ios-test')` |
+| 独立作业，模拟项目实际启用的交付步骤 | `unityCompatibility(job: 'hexasort-android', profile: 'android-delivery-test', nasFailure: true)` |
 
 隔离执行在 `@isolated` 工作区运行，禁用真实分发、通知、Firebase 配置更新和 iOS 符号上传。iOS 保留项目的 `BUILD_APPSTORE` 能力。固定提交 `revision` 和清单覆盖 `metadata: 'manifest'` 仅适用于隔离调用。正式作业只读取项目 YAML 中的 `unity.metadata`。省略该字段时读取原有版本和环境文件，启用清单后严格校验，失败即停止打包。归档的 `build-manifest.json` 中 `profile` 为项目配置名，隔离和交付状态分别看 `execution` 和 `deliveryMode`。
 
-验收结束后可移除四个测试入口、`vars/unityAcceptance.groovy` 和 `src/acceptance/`，通用构建不依赖这些文件。离线回归使用 JDK 17 和本机 Jenkins 依赖，运行 `tests/acceptance/run.sh`。
+显式 `profile` 仅接受同平台的隔离配置。`android-test`、`ios-test` 跳过交付，`android-delivery-test`、`ios-delivery-test` 使用替身记录项目原有交付步骤。清单中的 `profile` 记录实际选择。正式作业不能使用测试入口，测试配置也不能与 `isolated: false` 同用。以上调用需要包含这些配置的共享库版本，不会自动改变已固定版本的 Jenkins 作业。
+
+显式测试配置和现有 `unityAcceptance` 入口共用 `vars/unityAcceptance.groovy` 和 `src/acceptance/`。离线回归使用 JDK 17 和本机 Jenkins 依赖，运行 `tests/acceptance/run.sh`。
 
 ## 维护构建配置
 

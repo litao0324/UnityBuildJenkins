@@ -1,4 +1,7 @@
-# 项目 YAML 选择构建和交付组合。隔离运行由入口 isolated: true 指定。
+# 项目 YAML 选择默认构建和交付组合。独立测试作业可显式选择同平台的隔离 profile。
+# unityCompatibility(job: 'hexasort-ios', profile: 'ios-test')
+# unityCompatibility(job: 'hexasort-android', profile: 'android-delivery-test', nasFailure: true)
+# isolated: true 仍可直接隔离运行项目配置。record 按项目的交付配置记录调用。
 # delivery 可按渠道覆盖默认值，notification 可单独开关。
 # 隔离时始终归档并禁用真实交付，保留项目的 App Store 打包能力。
 #   archive: true | false，控制 Jenkins 包归档，省略时为 false。隔离构建仍会归档。
@@ -52,3 +55,33 @@ ios-release:
       enabled: true
   notification:
     enabled: true
+
+# Android 日常验包。生成并归档 APK、AAB，跳过外部交付和通知。
+android-test:
+  platform: android
+  execution: isolated
+  deliveryMode: skip
+  archive: true
+
+# iOS 日常验包。按 BUILD_APPSTORE 生成并归档 IPA，跳过符号上传、外部交付和通知。
+ios-test:
+  platform: ios
+  execution: isolated
+  deliveryMode: skip
+  archive: true
+  allowAppStore: true
+
+# Android 交付验收。归档 APK、AAB，以测试替身验证已启用的分发和通知。
+android-delivery-test:
+  platform: android
+  execution: isolated
+  deliveryMode: record
+  archive: true
+
+# iOS 交付验收。归档 IPA、跳过符号上传，以测试替身验证已启用的分发和通知。
+ios-delivery-test:
+  platform: ios
+  execution: isolated
+  deliveryMode: record
+  archive: true
+  allowAppStore: true

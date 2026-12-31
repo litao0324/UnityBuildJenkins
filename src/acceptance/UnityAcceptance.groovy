@@ -22,15 +22,20 @@ class UnityAcceptance implements Serializable {
         if (entry.revision) {
             options.revision = entry.revision
         }
-        // 仅迁移期验收根据产品分支选择清单，后续由产品 YAML 声明。
-        if (steps.params.REMOTE_BRANCH_NAME?.replaceFirst('^origin/', '') == 'JenkinsBuild_Test') {
-            options.metadata = 'manifest'
-        }
-        nasFailure = entry.nasFailure == true
-        if (nasFailure && (!entry.recordDelivery || !steps.compatibilityProfile.loadJob(entry.job).delivery.nas.enabled)) {
+        if (entry.nasFailure && (!entry.recordDelivery || !steps.compatibilityProfile.loadJob(entry.job).delivery.nas.enabled)) {
             steps.error('模拟 NAS 失败需要开启交付记录且项目启用 NAS')
         }
+        prepare(options, entry.nasFailure == true)
         steps.unityCompatibility(options, entry.recordDelivery ? this : null)
+    }
+
+    void prepare(Map options, boolean failNas) {
+        // 仅迁移期验收根据产品分支选择清单，后续由产品 YAML 声明。
+        if (!options.containsKey('metadata') &&
+            steps.params.REMOTE_BRANCH_NAME?.replaceFirst('^origin/', '') == 'JenkinsBuild_Test') {
+            options.metadata = 'manifest'
+        }
+        nasFailure = failNas
     }
 
     void file(Map spec, Map build, String path) {

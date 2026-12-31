@@ -1,21 +1,38 @@
-Map loadJob(String id) {
+Map loadJob(String id, String selectedProfile = null) {
     if (!(id ==~ /[a-z][a-z0-9-]+/)) {
         error('无效的兼容作业配置名')
     }
     Map job = readYaml(text: libraryResource("unityci/compatibility/jobs/${id}.yml"))
-    return resolve(job)
+    return resolve(job, selectedProfile)
 }
 
-Map resolve(Map job) {
+Map resolve(Map job, String selectedProfile = null) {
     Map profiles = readYaml(text: libraryResource('unityci/compatibility/profiles.yml'))
     Map profile = profiles[job.profile]
-    if (!profile || profile.platform != job.platform) {
+    if (!profile || profile.platform != job.platform || profile.execution == 'isolated') {
         error("作业 ${job.job} 的 profile 无效或与平台不匹配: ${job.profile}")
     }
+    // 交付替身复用项目实际启用的渠道和覆盖项。测试配置仅决定如何隔离执行。
     Map spec = [archive: false] + profile + job
     spec.allowAppStore = profile.allowAppStore == true
     spec.notification = [enabled: false] + (profile.notification ?: [:]) + (job.notification ?: [:])
     spec.delivery = resolveDelivery(job, profile)
+    if (selectedProfile != null) {
+        Map test = profiles[selectedProfile]
+        if (!test || test.platform != job.platform || test.execution != 'isolated' ||
+            !(test.deliveryMode in ['skip', 'record']) || test.archive != true) {
+            error("只能选择同平台的隔离测试 profile: ${selectedProfile}")
+        }
+        spec.profile = selectedProfile
+        spec.execution = test.execution
+        spec.deliveryMode = test.deliveryMode
+        spec.archive = test.archive
+        spec.allowAppStore = test.allowAppStore == true
+        if (test.deliveryMode == 'skip') {
+            spec.notification = [enabled: false]
+            spec.delivery.each { channel, settings -> settings.enabled = false }
+        }
+    }
 
     if (!(spec.archive instanceof Boolean) || !(spec.notification.enabled instanceof Boolean)) {
         error('archive 和 notification.enabled 必须为布尔值')
