@@ -1,16 +1,30 @@
 # UnityBuildJenkins
 
-Jenkins Unity 移动端构建工程。此仓库维护 Jenkins 的 `unity-ci` 共享库、Traffic 的正式入口、ArrowOut 与 HexaSort 的兼容构建入口和参数配置。实施范围与测试记录见[构建计划](docs/jenkins-build-plan.md)和[隔离验收手册](docs/compatibility-acceptance.md)。
+此仓库维护 Jenkins 的 `unity-ci` 共享库、Traffic 的正式入口、ArrowOut 与 HexaSort 的兼容构建入口和参数配置。
+
+## 开发与验收
+
+| 任务 | 入口 |
+| --- | --- |
+| 了解通用管线和作业配置 | [构建计划](docs/jenkins-build-plan.md) · [隔离验收手册](docs/compatibility-acceptance.md) |
+| 核对 iOS 迁移范围、现状和回退条件 | [改造计划](docs/ios-build-plan.md) · [历史基线](docs/ios-build-baseline.md) · [本机验收结果](docs/ios-build-acceptance.md) |
+| 只运行 Jenkins 管线离线回归 | [`tests/acceptance/run.sh`](tests/acceptance/run.sh) |
+| 一起运行 iOS 脚本测试和管线离线回归 | [`tests/ios/run.sh`](tests/ios/run.sh) |
+
+两套离线测试均使用本机 Jenkins WAR 和插件，不会提交 Jenkins 作业或触发真实分发。运行条件见[离线回归](docs/ios-build-acceptance.md#离线回归)。
 
 ## 目录结构
 
 | 目录 | 用途 |
 | --- | --- |
+| `pipelines/production/` | Traffic 的 Android、iOS 正式入口，固定共享库提交 |
 | `pipelines/compatibility/` | ArrowOut 和 HexaSort 各自的 Android、iOS 测试入口 |
 | `vars/` | 通用构建、项目配置、平台打包与真实交付。独立的 `unityAcceptance.groovy` 仅供验收作业调用 |
 | `src/acceptance/` | 临时分支规则、交付记录和 NAS 故障模拟 |
 | `tests/acceptance/` | 离线管线回归与 iOS 符号隔离核验工具 |
+| `tests/ios/` | iOS 历史基线核对、打包、签名、导出配置和缓存测试 |
 | `resources/unityci/compatibility/` | 项目 YAML、共用参数、profile 和 iOS 符号上传隔离脚本 |
+| `resources/unityci/ios/` | 共享归档与导出脚本、签名预检和产物校验 |
 | `jenkins/compatibility/` | 将项目配置同步至 Jenkins 作业的 Groovy 脚本 |
 | `docs/` | 实施计划、验收记录和回滚步骤 |
 | `.cache/` | 本机验收产物、候选 Git 工作树和作业配置备份，由 Git 忽略 |

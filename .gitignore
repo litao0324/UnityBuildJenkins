@@ -3,6 +3,26 @@
 # Local Jenkins build caches, generated artifacts, and test worktrees.
 .cache/
 
+# Jenkins workspaces and generated build outputs.
+/compatibility-output/
+/.xcode-derived-data/
+*.xcarchive/
+*.xcresult/
+*.dSYM/
+*.ipa
+*.apk
+*.aab
+
+# Signing material stays on the build host.
+*.mobileprovision
+*.provisionprofile
+*.p12
+*.p8
+*.pfx
+*.keychain-db
+*.jks
+*.keystore
+
 # Python caches.
 __pycache__/
 *.pyc
