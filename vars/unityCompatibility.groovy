@@ -4,33 +4,23 @@ import com.fasterxml.jackson.core.JsonProcessingException
 import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.ObjectMapper
 
-// 隔离构建默认禁止交付。仅隔离调用可提供独立的交付实现。
-def call(Map entry, def isolatedDelivery = null) {
-    boolean testProfile = entry.containsKey('profile')
-    if (!['job', 'isolated', 'revision', 'metadata', 'ios', 'profile', 'nasFailure'].containsAll(entry.keySet()) ||
-        (entry.containsKey('isolated') && !(entry.isolated instanceof Boolean)) ||
-        (entry.containsKey('nasFailure') && (!testProfile || !(entry.nasFailure instanceof Boolean))) ||
-        (testProfile && (!(entry.profile instanceof String) || !entry.profile.trim() ||
-            entry.isolated == false || isolatedDelivery != null))) {
+// 正式作业只能使用项目默认 profile。隔离、归档和交付策略统一由 profile 决定。
+def call(Map entry) {
+    if (!['job', 'profile', 'revision', 'metadata', 'ios', 'nasFailure'].containsAll(entry.keySet()) ||
+        (entry.containsKey('profile') && (!(entry.profile instanceof String) || !entry.profile.trim()))) {
         error('入口参数无效')
     }
     Map spec = compatibilityProfile.loadJob(entry.job, entry.profile)
-    boolean isolated = testProfile || entry.isolated == true
-    if (!isolated && (env.JOB_NAME != spec.job || entry.containsKey('revision') ||
-        entry.containsKey('metadata') || isolatedDelivery != null)) {
+    boolean isolated = spec.execution == 'isolated'
+    if (!isolated && (env.JOB_NAME != spec.job || !['job', 'profile'].containsAll(entry.keySet()))) {
         error("正式构建仅可由 ${spec.job} 按项目配置执行")
     }
     if (isolated && env.JOB_NAME == spec.job) {
-        error('正式作业不能安装隔离入口')
+        error('正式作业不能使用隔离测试 profile')
     }
-    if (testProfile) {
-        boolean record = spec.deliveryMode == 'record'
-        if (entry.nasFailure && (!record || !spec.delivery.nas.enabled)) {
-            error('模拟 NAS 失败需要开启交付记录且项目启用 NAS')
-        }
-        entry = entry + [:]
-        def adapter = unityAcceptance.prepareProfile(entry, entry.nasFailure == true)
-        isolatedDelivery = record ? adapter : null
+    if (entry.containsKey('nasFailure') && (!(entry.nasFailure instanceof Boolean) ||
+        spec.deliveryMode != 'record' || !spec.delivery.nas.enabled)) {
+        error('模拟 NAS 失败需要开启交付记录且项目启用 NAS')
     }
     if (entry.containsKey('ios')) {
         if (!isolated || spec.platform != 'ios' || !(entry.ios instanceof Map) ||
@@ -40,23 +30,19 @@ def call(Map entry, def isolatedDelivery = null) {
         spec.ios = spec.ios + entry.ios
         compatibilityProfile.validateIos(spec)
     }
-    if (entry.containsKey('metadata')) {
-        if (entry.metadata != 'manifest') {
-            error('隔离入口仅支持 metadata: manifest')
-        }
-        spec.unity = spec.unity + [metadata: 'manifest']
+    if (entry.containsKey('metadata') && entry.metadata != 'manifest') {
+        error('隔离入口仅支持 metadata: manifest')
     }
-    spec.execution = isolated ? 'isolated' : 'standard'
-    spec.deliveryMode = !isolated ? 'live' : (isolatedDelivery == null ? 'skip' : 'record')
-    if (isolated && isolatedDelivery == null) {
-        spec.notification = [enabled: false]
-        spec.delivery.each { channel, settings -> settings.enabled = false }
+    String branch = (params.REMOTE_BRANCH_NAME ?: spec.source.defaultBranch).replaceFirst('^origin/', '')
+    if (isolated && (entry.metadata == 'manifest' || branch == 'JenkinsBuild_Test')) {
+        spec.unity = spec.unity + [metadata: 'manifest']
     }
 
     Map build = [
         isolated: isolated,
         deliveryMode: spec.deliveryMode,
-        branch: (params.REMOTE_BRANCH_NAME ?: spec.source.defaultBranch).replaceFirst('^origin/', ''),
+        branch: branch,
+        nasFailure: entry.nasFailure == true,
         version: params.VERSION_NAME,
         code: spec.platform == 'ios' ? env.BUILD_ID : params.VERSION_CODE,
         custom: params.IS_CUSTOM_VERSION == true,
@@ -72,15 +58,15 @@ def call(Map entry, def isolatedDelivery = null) {
     node(spec.agent) {
         if (isolated) {
             ws("${pwd()}@isolated") {
-                runInWorkspace(spec, build, entry.revision, isolatedDelivery)
+                runInWorkspace(spec, build, entry.revision)
             }
         } else {
-            runInWorkspace(spec, build, null, compatibilityDelivery)
+            runInWorkspace(spec, build, null)
         }
     }
 }
 
-private void runInWorkspace(Map spec, Map build, String revision, def delivery) {
+private void runInWorkspace(Map spec, Map build, String revision) {
     String root = pwd()
     build.outputPath = "${root}/${build.output}"
     build.projectPath = "${root}/${spec.project}"
@@ -111,9 +97,9 @@ private void runInWorkspace(Map spec, Map build, String revision, def delivery) 
             }
         }
         if (spec.platform == 'android') {
-            buildAndroid(spec, build, delivery)
+            buildAndroid(spec, build)
         } else {
-            buildIos(spec, build, delivery)
+            buildIos(spec, build)
         }
         stage('Print Changes') {
             build.changes = describeChanges(spec, build)
@@ -121,7 +107,7 @@ private void runInWorkspace(Map spec, Map build, String revision, def delivery) 
         }
         if (spec.notification.enabled) {
             stage('Notification') {
-                delivery.notify(spec, build)
+                compatibilityDelivery.notify(spec, build)
             }
         }
         if (build.isolated) {
@@ -298,7 +284,7 @@ private Object parseExportManifest(String content) {
     }
 }
 
-private void buildAndroid(Map spec, Map build, def delivery) {
+private void buildAndroid(Map spec, Map build) {
     stage('Export Android Project') {
         exportUnity(spec, build)
     }
@@ -336,14 +322,14 @@ private void buildAndroid(Map spec, Map build, def delivery) {
         compatibilityDelivery.archivePackages(spec, build, archive)
         if (spec.delivery.fileTool.enabled) {
             packages.each { kind, item ->
-                delivery.file(spec, build, item.named)
+                compatibilityDelivery.file(spec, build, item.named)
             }
         }
         build.packageName = packages.apk.named.tokenize('/').last()
     }
     if (spec.delivery.firebaseSymbols.enabled) {
         stage('Modify Firebase Symbol Config') {
-            delivery.firebase(spec, build)
+            compatibilityDelivery.firebase(spec, build)
         }
     }
     if (spec.delivery.nas.enabled) {
@@ -351,7 +337,7 @@ private void buildAndroid(Map spec, Map build, def delivery) {
             build.nasVerified = false
             def upload = {
                 timeout(time: 65, unit: 'MINUTES') {
-                    build.shareUrl = delivery.nas(spec, build, packages.apk.named)
+                    build.shareUrl = compatibilityDelivery.nas(spec, build, packages.apk.named)
                     build.nasVerified = true
                 }
             }
@@ -366,7 +352,7 @@ private void buildAndroid(Map spec, Map build, def delivery) {
     }
 }
 
-private void buildIos(Map spec, Map build, def delivery) {
+private void buildIos(Map spec, Map build) {
     String exportPath = "${spec.project}/${spec.ios.exportPath}"
     if (build.sharedIos) {
         stage('Prepare iOS') {
@@ -409,7 +395,7 @@ private void buildIos(Map spec, Map build, def delivery) {
     stage('ArchiveArtifacts') {
         compatibilityIos.verifyPackages(packages)
         if (packages.appStore && spec.delivery.testFlight.enabled) {
-            delivery.testFlight(spec, build, packages.appStore)
+            compatibilityDelivery.testFlight(spec, build, packages.appStore)
             build.testFlightDelivered = true
         }
         compatibilityIos.renameAdHoc(packages)
@@ -419,7 +405,7 @@ private void buildIos(Map spec, Map build, def delivery) {
         }
         compatibilityDelivery.archivePackages(spec, build, archive)
         if (spec.delivery.fileTool.enabled) {
-            delivery.file(spec, build, packages.named)
+            compatibilityDelivery.file(spec, build, packages.named)
         }
         build.packageName = packages.notificationName
     }

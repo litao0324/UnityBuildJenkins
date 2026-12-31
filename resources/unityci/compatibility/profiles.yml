@@ -1,7 +1,9 @@
 # 项目 YAML 选择默认构建和交付组合。独立测试作业可显式选择同平台的隔离 profile。
 # unityCompatibility(job: 'hexasort-ios', profile: 'ios-test')
 # unityCompatibility(job: 'hexasort-android', profile: 'android-delivery-test', nasFailure: true)
-# isolated: true 仍可直接隔离运行项目配置。record 按项目的交付配置记录调用。
+# 正式作业指定项目 YAML 中的 profile，省略时沿用该默认值。
+# unityCompatibility(job: 'traffic-ios', profile: 'ios-release')
+# 测试 profile 只能缩小项目打包范围。record 按项目的交付配置记录调用。
 # delivery 可按渠道覆盖默认值，notification 可单独开关。
 # 隔离时始终归档并禁用真实交付，保留项目的 App Store 打包能力。
 #   archive: true | false，控制 Jenkins 包归档，省略时为 false。隔离构建仍会归档。
