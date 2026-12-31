@@ -26,7 +26,7 @@ def mocks = [
     pwd:{ ctx.workspace ?: '/workspace' },
     ws:{ path, body -> ctx.workspace=path.toString(); body() },
     currentBuild:[changeSets:[]], tool:{ opts -> '/gradle' },
-    checkout:{ opts -> ctx.checkout=opts.scm.branches[0].name.toString(); [GIT_COMMIT:'abc'] },
+    checkout:{ opts -> ctx.gitOptions=opts; ctx.checkout=opts.scm.branches[0].name.toString(); [GIT_COMMIT:'abc'] },
     git:{ opts -> ctx.checkout=opts.branch; [GIT_COMMIT:'abc'] },
     withEnv:{ vars, body ->
         def old=ctx.settings
@@ -79,7 +79,7 @@ def mocks = [
         return 'versionName "2.0.7"\nversionCode 2097'
     },
     writeFile:{ opts -> ctx.files[opts.file.toString()]=opts.text },
-    readJSON:{ opts -> ctx.files[opts.file.toString()] ?: [item:[ProduceName:'HexaSort']] },
+    readJSON:{ opts -> ctx.files[opts.file.toString()] ?: [item:[ProduceName:ctx.job]] },
     writeJSON:{ opts ->
         if (ctx.workspace) assert opts.file.startsWith('compatibility-output/101/')
         ctx.files[opts.file.toString()]=opts.json
@@ -152,4 +152,48 @@ for (String id in entryScripts.keySet()) {
     assert !ctx.stages.intersect(['Get VersionName','Build aab','Pos install','ArchiveArtifacts'])
     assert ctx.archives && ctx.live.empty
     println "${id}: isolation, branch selection, production guard, delivery and failure handling OK"
+}
+
+for (String id in productionScripts.keySet()) {
+    for (boolean store in [false, true]) {
+        reset(id, 'origin/JenkinsBuild_Test', store)
+        binding.env.JOB_NAME = ctx.job
+        productionScripts[id].run()
+        assert !ctx.workspace && ctx.manifest && ctx.exports == 1 && !ctx.symbols
+        assert !ctx.stages.intersect(['Get VersionName', 'Get EnvName', 'Upload APK to NAS'])
+        assert ctx.files['notification-route.txt'].contains('🚗Last Change:')
+        assert ctx.checkout == '*/JenkinsBuild_Test'
+        assert ctx.gitOptions.poll && ctx.gitOptions.changelog
+        def remote = ctx.gitOptions.scm.userRemoteConfigs[0]
+        assert remote.url == 'git@github.com:KKMobile/Traffic.git'
+        assert remote.refspec == '+refs/heads/JenkinsBuild_Test:refs/remotes/origin/JenkinsBuild_Test'
+        def clone = ctx.gitOptions.scm.extensions[0]
+        assert clone.shallow && clone.noTags && clone.honorRefspec && clone.depth == 10
+        assert ctx.live.count { it.contains('FileTool') } == (ctx.ios ? 1 : 2)
+        assert ctx.live.count { it.contains('curl ') } == 1
+        assert ctx.live.count { it.contains('COMPAT_UPLOAD_TOOL') } == (ctx.ios && store ? 1 : 0)
+        if (ctx.ios) {
+            assert ctx.modes == (store ? ['AppStore', 'AdHoc'] : ['AdHoc'])
+            assert ctx.files['notification-route.txt'].contains('Traffic-2.0.7-101-101-release.ipa')
+        } else {
+            assert ctx.files['/mock/Desktop/AutoUploadSymbol/config.json'].item.SymbolPath ==
+                '/workspace/Traffic/proj.android/unityLibrary/symbols'
+            assert ctx.archives.any { it.endsWith('/packages/*') }
+        }
+    }
+    for (branch in [null, 'origin/feature/example']) {
+        reset(id, branch, false)
+        binding.env.JOB_NAME = ctx.job
+        ctx.suffix = '{}'
+        reject { productionScripts[id].run() }
+        assert ctx.checkout == (branch ? '*/feature/example' : '*/CI_MASTER')
+        assert ctx.manifest && !ctx.live
+    }
+    reset(id, 'origin/JenkinsBuild_Test', false)
+    reject { productionScripts[id].run() }
+    binding.env.JOB_NAME = ctx.job
+    ctx.suffix = '{}'
+    reject { productionScripts[id].run() }
+    assert !ctx.live && !ctx.stages.intersect(['Pos install', 'Build apk', 'ArchiveArtifacts'])
+    println "${id}: production SCM, manifest validation and delivery routing OK"
 }

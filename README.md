@@ -1,6 +1,6 @@
 # UnityBuildJenkins
 
-Jenkins Unity 移动端构建工程。此仓库维护 Jenkins 的 `unity-ci` 共享库、ArrowOut 与 HexaSort 的兼容构建入口和参数配置。实施范围与测试记录见[构建计划](docs/jenkins-build-plan.md)和[隔离验收手册](docs/compatibility-acceptance.md)。
+Jenkins Unity 移动端构建工程。此仓库维护 Jenkins 的 `unity-ci` 共享库、Traffic 的正式入口、ArrowOut 与 HexaSort 的兼容构建入口和参数配置。实施范围与测试记录见[构建计划](docs/jenkins-build-plan.md)和[隔离验收手册](docs/compatibility-acceptance.md)。
 
 ## 目录结构
 
@@ -19,6 +19,12 @@ Jenkins Unity 移动端构建工程。此仓库维护 Jenkins 的 `unity-ci` 共
 
 退役工作区归档在 `~/.jenkins/workspace-archive/` 下。按日期查阅其中的 `README.md` 即可核对归档原因、原路径和恢复方式。
 
+## Traffic 正式作业
+
+`Traffic` 和 `Traffic_iOS` 使用 Pipeline script from SCM，从 `https://github.com/litao0324/UnityBuildJenkins.git` 读取 [Android](pipelines/production/traffic-android.Jenkinsfile) 和 [iOS](pipelines/production/traffic-ios.Jenkinsfile) 入口。作业的 SCM 版本和入口中的全局共享库 `unity-ci` 均固定到 GitHub 提交。升级时先提交共享库，再更新两个入口中的库提交号，最后更新作业的 SCM 版本。不要用下文的内联安装方式覆盖这两个入口。
+
+游戏源码仓库由参数 `REMOTE_BRANCH_NAME` 选择分支，默认 `origin/CI_MASTER`。两个作业始终校验 Unity 导出清单，所选分支需要支持 manifest。目前验证分支为 `origin/JenkinsBuild_Test`。Android 使用 `android-internal`，开启 Firebase 符号配置，关闭 NAS。iOS 使用 `ios-release`，勾选 `BUILD_APPSTORE` 时依次执行 AppStore 和 AdHoc 打包并交付 TestFlight 和 Ad Hoc，否则只分发 Ad Hoc。
+
 ## Jenkins 测试入口
 
 四个按项目及平台划分的测试作业通过 **Pipeline script from SCM** 读取本机 Git 镜像 `git://127.0.0.1:9419/JenkinsBuild.git` 的 `main` 分支。四个入口均启用轻量检出，Jenkinsfile 固定共享库版本并调用独立的 `unityAcceptance` 入口。共享库按项目、Unity 版本和平台查找本机构建缓存，表单的分支下拉查询各自的游戏源码仓库。
@@ -32,7 +38,7 @@ Jenkins Unity 移动端构建工程。此仓库维护 Jenkins 的 `unity-ci` 共
 
 这四个 SCM 路径仅供既有验收作业使用。`v0.6.0-test.15` 将临时分支选择和交付替身集中在 [UnityAcceptance](src/acceptance/UnityAcceptance.groovy)。选中 `origin/JenkinsBuild_Test` 时启用清单，其他分支遵循项目配置。日常打包只归档。验收分支可调用 `unityAcceptance(job: 'hexasort-android', recordDelivery: true, nasFailure: true)` 验证 NAS 失败。固定源码时可另传 `revision`。
 
-正式接入由[同步脚本](jenkins/compatibility/sync-jobs.groovy)按项目 YAML 的 `job` 定位。安装时显式传入 `targets` 和已验证的 `libraryVersion`，生成固定版本的内联入口，仅调用 `unityCompatibility(job: '项目配置 ID')`。已有正式作业不会随镜像更新自动切换。
+使用内联入口的正式接入由[同步脚本](jenkins/compatibility/sync-jobs.groovy)按项目 YAML 的 `job` 定位。安装时显式传入 `targets` 和已验证的 `libraryVersion`，生成固定版本的内联入口，仅调用 `unityCompatibility(job: '项目配置 ID')`。已有正式作业不会随镜像更新自动切换。
 
 ## 通用构建入口
 
