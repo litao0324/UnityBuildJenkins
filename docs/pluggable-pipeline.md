@@ -4,7 +4,7 @@
 
 下图描述[仓库入口](../pipelines/)固定的 `unity-ci@1853adf`。Unity 侧以接入 `UnityBuildExporter v0.1.0` 的项目为例。图中箭头表示模块间的调用和数据流，具体作业的部署版本见 [README](../README.md#jenkins-作业与脚本路径)。
 
-[查看高清 PNG](pluggable-pipeline.png) · [打开可编辑 SVG](pluggable-pipeline.svg)
+[查看高清架构图](pluggable-pipeline.png) · [Profile 管线设计](profile-pipeline.md) · [策略解析图](profile-pipeline.png)
 
 ![项目与策略配置汇入 Jenkins 共享库，经 Unity 导出后按平台打包，再按正式、跳过或模拟模式处理交付](pluggable-pipeline.png)
 
@@ -24,7 +24,11 @@
 2. **Unity 导出结果。** Jenkins 通过 `-executeMethod` 启动项目入口。启用 `unity.metadata: manifest` 时，Jenkins 为每次导出分配独立路径和 ID，校验 `unity-export.json` 的 ID、平台、目录、版本和环境。清单缺失或无效立即失败。未启用时从导出工程和 `Env.txt` 读取信息。
 3. **原生包与交付。** [Android](../vars/compatibilityAndroid.groovy) 用 Gradle 生成 AAB 和 APK，FileTool 可分发两者，NAS 只接收 APK。[iOS](../vars/compatibilityIos.groovy) 用 FileTool 分发 Ad Hoc 包，TestFlight 只接收已生成的 App Store 包。各平台在自己的流程中调用交付模块，最后由共享入口汇总变更并按配置通知。
 
-## 同一份 HexaSort Android 配置，三种运行方式
+## Profile 如何控制交付
+
+共享库先读取项目默认的正式 Profile，再叠加项目对渠道和通知的覆盖。独立测试作业选择隔离 Profile 时，`skip` 关闭所有交付，`record` 则模拟合并后仍启用的步骤。详见 [Profile 管线设计](profile-pipeline.md)，其中列出了八个 Profile 的默认行为、作业限制和 iOS 打包条件。
+
+### 同一份 HexaSort Android 配置，三种运行方式
 
 [项目配置](../resources/unityci/compatibility/jobs/hexasort-android.yml)继承 `android-internal` 的 FileTool、NAS 和通知，并启用 Firebase 符号路径配置。下表列出三种入口的预期行为。仓库里的 [HexaSort Android Jenkinsfile](../pipelines/hexasort-android.Jenkinsfile) 选用第二行。
 
