@@ -109,7 +109,7 @@ for (String id in ['arrowout-android','arrowout-ios','hexasort-android','hexasor
             assert ctx.workspace=='/workspace@isolated' && ctx.live.empty
             assert ctx.checkout=='*/'+(branch ?: 'CI_MASTER').replaceFirst('^origin/','')
             assert ctx.files[out+'build-manifest.json'].project==(id.startsWith('arrowout')?'ArrowOut':'HexaSort')
-            assert ctx.exports==1 && ctx.manifest==(branch in ['origin/JenkinsBuild_Test','JenkinsBuild_Test'])
+            assert ctx.exports==1 && ctx.manifest==manifestEntries.contains(id)
             assert ctx.stages.contains('Get VersionName')==!ctx.manifest
             assert ctx.archives.any { it.contains('packages/*') }
             def result=ctx.files[out+'build-manifest.json']
@@ -125,9 +125,16 @@ for (String id in ['arrowout-android','arrowout-ios','hexasort-android','hexasor
             }
         }
     }
-    reset(id,'origin/CI_MASTER',true)
-    core.call(job:id,profile:platform+'-test',metadata:'manifest')
-    assert ctx.manifest && ctx.workspace && ctx.live.empty
+    // Changing only the source branch must never select a metadata reader.
+    for (branch in ['origin/CI_MASTER','origin/JenkinsBuild_Test','origin/feature/example']) {
+        reset(id,branch,true)
+        core.call(job:id,profile:platform+'-test')
+        assert !ctx.manifest && ctx.stages.containsAll(['Get VersionName','Get EnvName'])
+        reset(id,branch,true)
+        core.call(job:id,profile:platform+'-test',metadata:'manifest')
+        assert ctx.manifest && ctx.workspace && ctx.live.empty
+        assert !ctx.stages.intersect(['Get VersionName','Get EnvName'])
+    }
     reset(id,'origin/JenkinsBuild_Test',true)
     reject { core.call(job:id) }
     reject { core.call(job:id,isolated:true) }
@@ -156,10 +163,10 @@ for (String id in ['arrowout-android','arrowout-ios','hexasort-android','hexasor
     }
     reset(id,'origin/JenkinsBuild_Test',true)
     ctx.suffix='{}'
-    reject { entryScripts[id].run() }
+    reject { core.call(job:id,profile:platform+'-test',metadata:'manifest') }
     assert !ctx.stages.intersect(['Get VersionName','Build aab','Pos install','ArchiveArtifacts'])
     assert ctx.archives && ctx.live.empty
-    println "${id}: isolation, branch selection, production guard, delivery and failure handling OK"
+    println "${id}: branch-independent metadata, isolation, production guard, delivery and failure handling OK"
 }
 
 for (String id in ['traffic-android','traffic-ios']) {
@@ -314,7 +321,8 @@ for (String id in ['arrowout-android','hexasort-android','traffic-android','arro
             assert result.profile==selected && result.execution=='isolated'
             assert result.deliveryMode==(record?'record':'skip')
             assert result.appStore==(ctx.ios && store)
-            assert ctx.checkout=='b'*40 && ctx.manifest && ctx.workspace=='/workspace@isolated'
+            assert ctx.checkout=='b'*40 && ctx.workspace=='/workspace@isolated'
+            assert ctx.manifest==id.startsWith('traffic-')
             assert ctx.live.empty && ctx.archives.any { it.contains('packages/*') }
             if (ctx.ios) assert ctx.symbols
             def calls = ctx.files[out+'delivery-calls.json']

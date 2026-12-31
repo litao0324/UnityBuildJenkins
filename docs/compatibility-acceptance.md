@@ -50,7 +50,9 @@ new GroovyShell(loader, cfg).evaluate(
 
 ## 当前隔离验收
 
-四个测试作业使用 `android-test` 或 `ios-test`，默认只归档。选择 `origin/JenkinsBuild_Test` 时启用导出清单，其他分支按项目配置运行。可传 `revision` 固定游戏源码。要核对交付参数，改用同平台的 `android-delivery-test` 或 `ios-delivery-test`。下例只在启用 NAS 的独立 Android 交付验收中模拟失败。
+四个测试作业使用 `android-test` 或 `ios-test`，默认只归档。可传 `revision` 固定游戏源码。选择分支或提交不会改变[导出清单配置](../README.md#unity-导出清单)。验收清单时，选择已接入导出器的源码，并确认项目 YAML 已启用清单，或在隔离入口添加 `metadata: 'manifest'`。检查归档中的 `unity-export.json`，不要将它与 Jenkins 的 `build-manifest.json` 混淆。
+
+要核对交付参数，改用同平台的 `android-delivery-test` 或 `ios-delivery-test`。下例只在启用 NAS 的独立 Android 交付验收中模拟失败。
 
 ```groovy
 unityCompatibility(job: 'hexasort-android', profile: 'android-delivery-test', nasFailure: true)

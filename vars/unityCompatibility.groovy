@@ -30,18 +30,17 @@ def call(Map entry) {
         spec.ios = spec.ios + entry.ios
         compatibilityProfile.validateIos(spec)
     }
-    if (entry.containsKey('metadata') && entry.metadata != 'manifest') {
-        error('隔离入口仅支持 metadata: manifest')
-    }
-    String branch = (params.REMOTE_BRANCH_NAME ?: spec.source.defaultBranch).replaceFirst('^origin/', '')
-    if (isolated && (entry.metadata == 'manifest' || branch == 'JenkinsBuild_Test')) {
-        spec.unity = spec.unity + [metadata: 'manifest']
+    if (entry.containsKey('metadata')) {
+        if (!isolated || entry.metadata != 'manifest') {
+            error('仅隔离入口支持 metadata: manifest')
+        }
+        spec.unity = spec.unity + [metadata: entry.metadata]
     }
 
     Map build = [
         isolated: isolated,
         deliveryMode: spec.deliveryMode,
-        branch: branch,
+        branch: (params.REMOTE_BRANCH_NAME ?: spec.source.defaultBranch).replaceFirst('^origin/', ''),
         nasFailure: entry.nasFailure == true,
         version: params.VERSION_NAME,
         code: spec.platform == 'ios' ? env.BUILD_ID : params.VERSION_CODE,

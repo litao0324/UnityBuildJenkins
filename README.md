@@ -53,9 +53,22 @@ unityCompatibility(job: 'traffic-ios', profile: 'ios-test')
 
 正式构建校验 Jenkins 作业全名和项目 YAML 中的默认 profile。旧内联入口省略 `profile` 时继续使用该默认值。正式作业拒绝测试 profile，独立测试作业也不能使用正式 profile。测试必须匹配平台，不能扩大项目的 App Store 打包权限。
 
-测试构建使用 `@isolated` 工作区，禁用真实分发、通知、Firebase 配置更新和 iOS 符号上传。选择游戏源码分支 `JenkinsBuild_Test` 时启用导出清单，其他分支遵循项目配置。仅测试构建可传入 `revision` 固定源码、用 `metadata: 'manifest'` 启用清单或覆盖 iOS 打包开关。清单校验失败时停止打包。归档的 `build-manifest.json` 记录实际使用的 `profile`、`execution` 和 `deliveryMode`。模拟 NAS 失败的示例见[隔离验收手册](docs/compatibility-acceptance.md#当前隔离验收)。
+测试构建使用 `@isolated` 工作区，禁用真实分发、通知、Firebase 配置更新和 iOS 符号上传。仅测试构建可传入 `revision` 固定源码或覆盖 iOS 打包开关。归档的 `build-manifest.json` 记录实际使用的 `profile`、`execution` 和 `deliveryMode`。模拟 NAS 失败的示例见[隔离验收手册](docs/compatibility-acceptance.md#当前隔离验收)。
 
 游戏运行环境由 Unity 和 `IS_CUSTOM_VERSION` 决定。iOS 默认采用 Unity 保存的版本号和前后台环境，勾选后分别读取 `VERSION_NAME`、`ENV_NAME`、`NET_ENV_NAME`，构建号始终使用 `BUILD_ID`。当前打包开关保持 `legacy + project`，共享打包模式和测试范围见[本机验收记录](docs/ios-build-acceptance.md)。
+
+### Unity 导出清单
+
+分支名只用于选择源码。Jenkins 通过以下两处配置决定是否要求 Unity 生成 `unity-export.json`。
+
+- **项目默认值**。在作业 YAML 的 `unity` 下设置 `metadata: manifest`，正式和隔离构建均生效。Traffic 的两个作业已启用。
+- **单独验收**。隔离入口可显式启用清单，正式入口不接受该参数。以下示例要求所选游戏源码支持导出清单。
+
+```groovy
+unityCompatibility(job: 'arrowout-android', profile: 'android-test', metadata: 'manifest')
+```
+
+两处都未配置时，Jenkins 从导出工程和 `Env.txt` 读取构建信息。启用后，清单缺失或校验失败会终止构建，不会切换到旧读取方式。
 
 ## Jenkins 作业与脚本路径
 
