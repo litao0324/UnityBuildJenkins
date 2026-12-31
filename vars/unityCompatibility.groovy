@@ -28,6 +28,9 @@ def call(Map entry) {
     if (spec.platform == 'android' && build.environment == 'Prod') {
         build.network = 'Prod'
     }
+    if (isolated && spec.unity.manifestTestBranch == build.branch) {
+        spec.unity = spec.unity + [metadata: 'manifest']
+    }
     node(spec.agent) {
         if (isolated) {
             ws("${pwd()}@isolated") {

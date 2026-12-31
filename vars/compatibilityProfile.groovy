@@ -60,6 +60,10 @@ Map resolve(Map job, String selectedProfile = null) {
     if (spec.unity?.containsKey('metadata') && spec.unity.metadata != 'manifest') {
         error("作业 ${job.job} 的 unity.metadata 只支持 manifest")
     }
+    if (spec.unity?.containsKey('manifestTestBranch') &&
+        !(spec.unity.manifestTestBranch ==~ /[A-Za-z0-9_.\/-]+/)) {
+        error("作业 ${job.job} 的 unity.manifestTestBranch 必须是分支名")
+    }
     return spec
 }
 

@@ -13,6 +13,7 @@ source:
 unity:
   version: 2022.3.62f2
   method: BuildExportor.ExportAndroid
+  manifestTestBranch: JenkinsBuild_Test
 android:
   gradle: gradle813
   nasUrl: http://127.0.0.1:8787
